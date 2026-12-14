@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Content</title>
+<style>
+body{font-family:system-ui,"Noto Sans Thai",sans-serif;margin:0;background:#f4f6fa;color:#1c2333}
+header{background:linear-gradient(90deg,#1f3a6e,#3b6fd4);color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center}
+main{max-width:960px;margin:0 auto;padding:16px}
+.card{background:#fff;border-radius:10px;padding:16px;margin-bottom:14px;box-shadow:0 1px 4px #0001}
+input,textarea{width:100%;box-sizing:border-box;padding:10px;margin:4px 0 10px;border:1px solid #c8d0e0;border-radius:6px;font:inherit}
+button{padding:10px 16px;min-height:44px;border:0;border-radius:6px;background:#2f5fc0;color:#fff;font:inherit;cursor:pointer;margin:2px}
+button.alt{background:#6b7790}
+.tag{font-size:12px;padding:2px 8px;border-radius:10px;background:#e3e9f6}
+a{color:#2f5fc0}
+</style></head><body>
+<header><b>AI Content Automation</b><span id="who"></span></header>
+<main id="app"></main>
+<script>
+const $=s=>document.querySelector(s), app=$('#app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let role='';
+async function api(p,o={}){const r=await fetch('/api/'+p,{credentials:'same-origin',...o});
+  if(r.status===401){loginView();throw 0}
+  if(!r.ok){alert((await r.json().catch(()=>({}))).detail||r.status);throw 0}
+  return r.json().catch(()=>({}))}
+const post=(p,b)=>api(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
+function loginView(){app.innerHTML=`<div class=card style="max-width:360px;margin:40px auto"><h3>เข้าสู่ระบบ</h3>
+<input id=u placeholder="ชื่อผู้ใช้" autocomplete=username><input id=p type=password placeholder="รหัสผ่าน" autocomplete=current-password>
+<button onclick="doLogin()">เข้าสู่ระบบ</button></div>`}
+async function doLogin(){const r=await post('login',{username:$('#u').value,password:$('#p').value});role=r.role;list()}
+async function list(){const cs=await api('campaigns');
+ app.innerHTML=`<div class=card><h3>สร้างแคมเปญ</h3><input id=t placeholder="ชื่อแคมเปญ"><input id=o placeholder="เป้าหมาย"><input id=a placeholder="กลุ่มเป้าหมาย">
+ <input id=n type=number value=7 min=1 max=31><button onclick="mk()">ให้ AI สร้าง</button></div>`+
+ cs.map(c=>`<div class=card><a href="#" onclick="view('${c.id}');return false"><b>${esc(c.id)}</b> ${esc(c.title)}</a></div>`).join('')}
+async function mk(){const id=(await post('campaigns',{title:$('#t').value,objective:$('#o').value,audience:$('#a').value,posts:+$('#n').value})).id;view(id)}
+async function view(id){const c=await api('campaigns/'+id);
+ app.innerHTML=`<p><a href="#" onclick="list();return false">← กลับ</a></p><h3>${esc(c.id)} ${esc(c.title)}</h3>`+c.posts.map(p=>{
+ const b=`campaigns/${id}/posts/${p.n}`;
+ return `<div class=card><b>โพสต์ ${p.n}</b> <span class=tag>${p.status}</span><p>${esc(p.topic)}</p>
+ <textarea id=c${p.n} rows=4>${esc(p.caption)}</textarea>
+ <button class=alt onclick="save('${id}',${p.n})">บันทึกข้อความ</button>
+ <a href="/api/${b}/md">ดาวน์โหลด .md</a>
+ <input type=file accept="image/png,image/jpeg,image/webp" onchange="up('${id}',${p.n},this.files[0])">
+ <button onclick="act('${id}',${p.n},'submit')">ส่งอนุมัติ</button>
+ ${role==='admin'?`<button onclick="act('${id}',${p.n},'approve')">อนุมัติ</button><button class=alt onclick="act('${id}',${p.n},'reject')">ปฏิเสธ</button><button onclick="if(confirm('โพสต์ขึ้น Facebook ?'))act('${id}',${p.n},'publish')">โพสต์</button>`:''}</div>`}).join('')}
+async function save(id,n){await api(`campaigns/${id}/posts/${n}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({caption:$('#c'+n).value})});view(id)}
+async function up(id,n,f){const fd=new FormData();fd.append('file',f);await api(`campaigns/${id}/posts/${n}/image`,{method:'POST',body:fd});view(id)}
+async function act(id,n,a){await post(`campaigns/${id}/posts/${n}/${a}`);view(id)}
+api('campaigns').then(()=>list(),()=>{})
+</script></body></html>

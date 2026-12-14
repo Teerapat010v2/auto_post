@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+python-multipart
+argon2-cffi
+itsdangerous
+httpx
+pillow
+pytest
