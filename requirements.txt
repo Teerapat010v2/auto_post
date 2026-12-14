@@ -6,3 +6,4 @@ itsdangerous
 httpx
 pillow
 pytest
+python-dotenv
