@@ -2,15 +2,26 @@
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI Content</title>
 <style>
-body{font-family:system-ui,"Noto Sans Thai",sans-serif;margin:0;background:#f4f6fa;color:#1c2333}
-header{background:linear-gradient(90deg,#1f3a6e,#3b6fd4);color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center}
-main{max-width:960px;margin:0 auto;padding:16px}
-.card{background:#fff;border-radius:10px;padding:16px;margin-bottom:14px;box-shadow:0 1px 4px #0001}
-input,textarea{width:100%;box-sizing:border-box;padding:10px;margin:4px 0 10px;border:1px solid #c8d0e0;border-radius:6px;font:inherit}
-button{padding:10px 16px;min-height:44px;border:0;border-radius:6px;background:#2f5fc0;color:#fff;font:inherit;cursor:pointer;margin:2px}
-button.alt{background:#6b7790}
-.tag{font-size:12px;padding:2px 8px;border-radius:10px;background:#e3e9f6}
-a{color:#2f5fc0}
+:root{--ink:#14203a}
+*{box-sizing:border-box}
+body{font-family:system-ui,"Noto Sans Thai",sans-serif;margin:0;min-height:100vh;color:var(--ink);
+ background:radial-gradient(60vmax 60vmax at 10% 0%,#7aa7ff 0,transparent 60%),radial-gradient(50vmax 50vmax at 100% 20%,#c28bff 0,transparent 55%),
+ radial-gradient(60vmax 60vmax at 40% 100%,#5ee0d0 0,transparent 55%),#dfe8ff;background-attachment:fixed}
+.glass,header,.card{background:linear-gradient(135deg,#ffffff8c,#ffffff38);backdrop-filter:blur(22px) saturate(180%);-webkit-backdrop-filter:blur(22px) saturate(180%);
+ border:1px solid #ffffffb3;box-shadow:0 8px 32px #1f3a6e26,inset 0 1px 0 #fffffff0,inset 0 -1px 0 #ffffff40}
+header{position:sticky;top:12px;z-index:5;margin:12px;border-radius:999px;padding:12px 24px;display:flex;justify-content:space-between;align-items:center}
+main{max-width:960px;margin:0 auto;padding:8px 16px 40px}
+.card{border-radius:24px;padding:18px;margin-bottom:16px}
+input,textarea{width:100%;padding:12px 14px;margin:4px 0 10px;border:1px solid #ffffffb3;border-radius:16px;font:inherit;color:inherit;
+ background:#ffffff66;box-shadow:inset 0 1px 3px #1f3a6e1a;outline:0}
+input:focus,textarea:focus{background:#ffffffa6;border-color:#3b6fd4}
+button{padding:10px 20px;min-height:44px;border:1px solid #ffffff99;border-radius:999px;color:#fff;font:inherit;cursor:pointer;margin:2px;
+ background:linear-gradient(180deg,#5b8cff,#2f5fc0);box-shadow:0 4px 14px #2f5fc055,inset 0 1px 0 #ffffff80;transition:transform .15s}
+button:hover{transform:translateY(-1px)}
+button.alt{background:linear-gradient(180deg,#ffffffb0,#ffffff60);color:var(--ink);box-shadow:0 2px 8px #1f3a6e22,inset 0 1px 0 #fff}
+.tag{font-size:12px;padding:3px 10px;border-radius:999px;background:#ffffff99;border:1px solid #fff}
+a{color:#2450b0}
+@media(prefers-reduced-transparency:reduce){.glass,header,.card{backdrop-filter:none;background:#ffffffe6}}
 </style></head><body>
 <header><b>AI Content Automation</b><span id="who"></span></header>
 <main id="app"></main>
@@ -23,7 +34,7 @@ async function api(p,o={}){const r=await fetch('/api/'+p,{credentials:'same-orig
   if(!r.ok){alert((await r.json().catch(()=>({}))).detail||r.status);throw 0}
   return r.json().catch(()=>({}))}
 const post=(p,b)=>api(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
-function loginView(){app.innerHTML=`<div class=card style="max-width:360px;margin:40px auto"><h3>เข้าสู่ระบบ</h3>
+function loginView(){app.innerHTML=`<div class=card style="max-width:360px;margin:12vh auto"><h3>เข้าสู่ระบบ</h3>
 <input id=u placeholder="ชื่อผู้ใช้" autocomplete=username><input id=p type=password placeholder="รหัสผ่าน" autocomplete=current-password>
 <button onclick="doLogin()">เข้าสู่ระบบ</button></div>`}
 async function doLogin(){const r=await post('login',{username:$('#u').value,password:$('#p').value});role=r.role;list()}
