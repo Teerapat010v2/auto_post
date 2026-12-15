@@ -67,6 +67,7 @@ def me(request: Request):
         if autologin_ok(request):
             r = db.conn().execute("SELECT id,username,role FROM users WHERE role='admin' ORDER BY id LIMIT 1").fetchone()
             if r:
+                request.state.auto = True       # signed in by being on this PC, not by a session cookie (cookies ignore ports, so stale ones exist)
                 return dict(r)
         raise HTTPException(401)
     c = db.conn()
@@ -691,7 +692,7 @@ def ollama_models(url: str = "", a=Depends(admin)):
 @app.get("/api/config")
 def config(request: Request, u=Depends(me)):
     conf = cfg.load(db.conn())
-    return {"auto": "s" not in request.cookies and autologin_ok(request), "role": u["role"], "username": u["username"], "styles": [{"id": x["id"], "name": x["name"]} for x in conf["styles"]],
+    return {"auto": getattr(request.state, "auto", False), "role": u["role"], "username": u["username"], "styles": [{"id": x["id"], "name": x["name"]} for x in conf["styles"]],
             "image_ready": {k: bool(conf[n]["base_url"] and conf[n]["model"]) for k, n in (("api", "image"), ("local", "image_local"))},
             "image_model": {"api": conf["image"]["model"], "local": conf["image_local"]["model"]},
             "assets": asset_list(db.conn()), "backup": {"on": backup.enabled(), "last": backup.state["last"], "error": backup.state["error"]}, "poster": conf["poster"]["on"], "poster_cfg": {k: conf["poster"][k] for k in ("brand", "colors", "footer")}, "relay": relay.connected(), "fb": bool((conf["facebook"]["page_id"] and conf["facebook"]["key_set"]) or (os.environ.get("FB_PAGE_ID") and os.environ.get("FB_PAGE_TOKEN")))}

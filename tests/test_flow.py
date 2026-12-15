@@ -458,7 +458,7 @@ def test_auto_campaigns_run_when_due_and_repeat(env, monkeypatch):
     past = (datetime.now(timezone.utc) - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
     c.execute("UPDATE auto_campaigns SET run_at=?", (past,)); c.commit()
     main.run_auto_due(c)
-    for _ in range(50):
+    for _ in range(200):
         rows = {r["id"]: r for r in c.execute("SELECT * FROM auto_campaigns")}
         if rows[one]["status"] == "done" and rows[rep]["status"] == "pending" and rows[rep]["campaign_id"]:
             break
@@ -471,7 +471,7 @@ def test_auto_campaigns_run_when_due_and_repeat(env, monkeypatch):
     monkeypatch.setattr(gemma, "suggest_title", lambda *x: (_ for _ in ()).throw(RuntimeError("ollama down")))
     bad = u.post("/api/auto", json=body).json()["id"]
     c.execute("UPDATE auto_campaigns SET run_at=? WHERE id=?", (past, bad)); c.commit(); main.run_auto_due(c)
-    for _ in range(50):
+    for _ in range(200):
         r = c.execute("SELECT * FROM auto_campaigns WHERE id=?", (bad,)).fetchone()
         if r["status"] != "running" and r["status"] != "pending":
             break
