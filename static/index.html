@@ -116,10 +116,8 @@ input[type=checkbox]{width:auto;margin-right:8px}
 .btn,.seg button,.stp,#bar nav button{transition:transform .12s ease,background-color .15s,border-color .15s,box-shadow .15s,color .15s}
 .btn:not(:disabled):hover{box-shadow:0 3px 10px #1B22332e}
 .btn:not(:disabled):active{transform:scale(.97);box-shadow:none}
-.tile{transition:transform .15s ease,box-shadow .15s ease,border-color .15s}.tile:hover{transform:translateY(-2px);box-shadow:0 8px 18px #1B22331f}.tile:active{transform:scale(.98)}
+.tile{transition:transform .15s ease,box-shadow .15s ease,border-color .15s}.tile:hover{box-shadow:0 8px 18px #1B22331f}
 .stp b{transition:background .2s,transform .2s}.stp.on b{transform:scale(1.12)}
-#pn .bd{animation:swap .2s ease-out}@keyframes swap{from{opacity:.25}to{opacity:1}}
-#pn img.pv,.fb img{animation:imgin .3s ease-out}@keyframes imgin{from{opacity:0;transform:scale(.98)}to{opacity:1;transform:none}}
 #toast{animation:toastin .2s ease-out}@keyframes toastin{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
 .btn.busy{pointer-events:none}.btn.busy::before{content:"";width:14px;height:14px;border:2px solid #ffffff66;border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}
 .btn.sec.busy::before,.btn.bad.busy::before{border-color:#1B223340;border-top-color:var(--ink)}@keyframes spin{to{transform:rotate(1turn)}}
@@ -127,10 +125,17 @@ input[type=checkbox]{width:auto;margin-right:8px}
 .drop:hover,.drop.hot{border-color:var(--pri);background:#F3F6FE;color:var(--ink)}.drop.hot{transform:scale(1.01)}.drop b{color:var(--ink)}
 .savest{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--mut)}.savest.ok{color:var(--c-ok)}.savest.bad{color:var(--bad)}.savest.ok b{animation:pop .35s ease-out}@keyframes pop{0%{transform:scale(.4)}70%{transform:scale(1.25)}100%{transform:scale(1)}}
 .msgok{color:var(--c-ok)}.msgbad{color:var(--bad)}
+#prog{position:fixed;left:0;top:0;width:100%;height:3px;z-index:70;overflow:hidden;opacity:0;transition:opacity .2s;pointer-events:none}#prog.on{opacity:1}
+#prog::before,#job .jb::before{content:"";position:absolute;top:0;bottom:0;left:0;width:38%;border-radius:3px;background:linear-gradient(90deg,transparent,var(--pri),transparent);animation:barrun 1.1s ease-in-out infinite}
+@keyframes barrun{from{transform:translateX(-100%)}to{transform:translateX(265%)}}
+#job{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);z-index:65;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px #1B223340;padding:12px 16px 14px;width:min(360px,92vw);display:none}
+#job.on{display:block;animation:toastin .2s ease-out}#job .jl{display:flex;justify-content:space-between;gap:16px;font-size:14px}
+#job .jb{position:relative;height:6px;margin-top:9px;border-radius:3px;background:#E4E8F0;overflow:hidden}
+#app.loading{opacity:.5;pointer-events:none;transition:opacity .15s}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 <header id="bar"></header><main id="app"></main>
-<div id="ov"><div id="pn" role="dialog" aria-modal="true"></div></div><div id="toast" role="status"></div>
+<div id="ov"><div id="pn" role="dialog" aria-modal="true"></div></div><div id="toast" role="status"></div><div id="prog"></div><div id="job" role="status"><div class="jl"><span id="jobt"></span><span id="jobs" class="mut"></span></div><div class="jb"></div></div>
 <script>
 const $=s=>document.querySelector(s), app=$('#app'), bar=$('#bar');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -141,12 +146,18 @@ let CF=null,S=null,tab='camp',sub='text',C=null,openN=0,t0;
 const ERRTH={'bad credentials':'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง','locked, try later':'ล็อกอินผิดหลายครั้ง ลองใหม่ภายหลัง','password too short':'รหัสผ่านต้องยาวอย่างน้อย 10 ตัวอักษร','not an image':'ไฟล์นี้ไม่ใช่ภาพ','PNG/JPG/WEBP only':'รองรับเฉพาะ PNG, JPG, WEBP','image too large':'ไฟล์ภาพใหญ่เกินไป','needs image and caption first':'ต้องมีภาพและข้อความก่อนส่งอนุมัติ','not pending approval':'โพสต์นี้ไม่ได้อยู่ในสถานะรออนุมัติ','not approved':'โพสต์นี้ยังไม่ได้รับอนุมัติ','post already publishing/published':'โพสต์นี้กำลังโพสต์หรือโพสต์แล้ว','publish failed; check the Page before retrying':'โพสต์ไม่สำเร็จ ตรวจที่หน้าเพจก่อนลองใหม่','posts must be 1-31':'จำนวนโพสต์ต้องอยู่ระหว่าง 1–31','bad time (need ISO-8601 with timezone)':'รูปแบบเวลาไม่ถูกต้อง','time must be in the future (within 1 year)':'ต้องเลือกเวลาในอนาคต (ไม่เกิน 1 ปี)'};
 const ERRPRE=[['Facebook failed','เชื่อม Facebook ไม่สำเร็จ ตรวจที่ ตั้งค่า > Facebook'],['image AI failed','สร้างภาพไม่สำเร็จ ตรวจ API หรือเซิร์ฟเวอร์ภาพที่ ตั้งค่า > สร้างภาพ'],['vision AI failed','ให้ AI อ่านภาพไม่สำเร็จ ตรวจโมเดลอ่านภาพที่ ตั้งค่า > ข้อความ AI'],['AI failed','AI เขียนข้อความไม่สำเร็จ ตรวจ Ollama ที่ ตั้งค่า > ข้อความ AI']];
 function toast(m){m=ERRTH[m]||(ERRPRE.find(([k])=>String(m).startsWith(k))||[])[1]||m;const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t0);t0=setTimeout(()=>t.style.display='none',2600)}
-async function api(p,o={}){const r=await fetch('/api/'+p,{credentials:'same-origin',...o});
+let PEND=0,PT=0,JN=0,JT=0,JS=0;
+function pend(d){PEND+=d;if(PEND>0){if(!PT)PT=setTimeout(()=>$('#prog').classList.add('on'),150)}else{PEND=0;clearTimeout(PT);PT=0;$('#prog').classList.remove('on');app.classList.remove('loading')}}
+function jobOn(l){JN++;$('#jobt').textContent=l;if(JN>1)return;JS=Date.now();$('#jobs').textContent='0 วินาที';$('#job').classList.add('on');JT=setInterval(()=>$('#jobs').textContent=Math.round((Date.now()-JS)/1000)+' วินาที',500)}
+function jobOff(){if(--JN>0)return;JN=0;clearInterval(JT);$('#job').classList.remove('on')}
+const busyOn=l=>{pend(1);if(l)jobOn(l)},busyOff=l=>{pend(-1);if(l)jobOff()};
+async function api(p,o={}){const {busy,...opt}=o;busyOn(busy);
+ try{const r=await fetch('/api/'+p,{credentials:'same-origin',...opt});
   if(r.status===401){loginView();throw 0}
   if(!r.ok){const d=await r.json().catch(()=>({}));toast(typeof d.detail==='string'?d.detail:'เกิดข้อผิดพลาด ('+r.status+')');throw 0}
-  return r.json().catch(()=>({}))}
-const J=(m,p,b)=>api(p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
-const post=(p,b)=>J('POST',p,b);
+  return await r.json().catch(()=>({}))}finally{busyOff(busy)}}
+const J=(m,p,b,busy)=>api(p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{}),busy});
+const post=(p,b,busy)=>J('POST',p,b,busy);
 const pipe=c=>`<div class=pipe>${ORDER.filter(k=>c[k]).map(k=>`<i class="d-${k}" style="flex:${c[k]}" title="${ST[k]} ${c[k]}"></i>`).join('')}</div>`;
 const legend=c=>`<div class=legend>${ORDER.filter(k=>c[k]).map(k=>`<span class="st d-${k}">${ST[k]} ${c[k]}</span>`).join('')}</div>`;
 function loginView(){CF=null;bar.innerHTML='<span class=brand>AI Content</span>';
@@ -159,9 +170,9 @@ async function start(){CF=await api('config');const adm=CF.role==='admin';
  bar.innerHTML=`<span class=brand>AI Content</span><nav>${nv('camp','แคมเปญ')}${adm?nv('ex','ตัวอย่างภาพ')+nv('set','ตั้งค่า'):''}</nav>
  <div class=me><span>${esc(CF.username)} (${adm?'แอดมิน':'ผู้ใช้'})</span><button class="btn sec sm" onclick="logout()">ออกจากระบบ</button></div>`;
  ({camp:list,ex:examples,set:settings}[adm?tab:'camp'])();bridge()}
-function go(t){if(ST0)autoSave();tab=t;C=null;closeSheet();start()}
+function go(t){if(ST0)autoSave();app.classList.add('loading');tab=t;C=null;closeSheet();start()}
 /* ===== แคมเปญ ===== */
-async function list(){C=null;const cs=await api('campaigns');const S0=CF.role==='admin'?await api('settings'):null;
+async function list(){C=null;app.classList.add('loading');const [cs,S0]=await Promise.all([api('campaigns'),CF.role==='admin'?api('settings'):null]);
  app.innerHTML=`<h1>แคมเปญ</h1><p class=lead>ให้ AI เขียนโพสต์ทั้งชุด แล้วตรวจภาพ ส่งอนุมัติ และโพสต์ขึ้น Facebook ทีละโพสต์</p>
  ${S0?`<div class=panel><h3>AI ที่ใช้เขียนโพสต์</h3><div class=row><input id=aiurl value="${esc(S0.text.url)}" style="flex:1;margin:0;min-width:220px" placeholder="เช่น http://127.0.0.1:11434 หรือลิงก์ที่ได้จาก tunnel"><button class=btn onclick="connectAI()">เชื่อมต่อ</button></div><p id=aimsg class=mut style="margin:8px 0 0">วางลิงก์ AI ของคุณแล้วกดเชื่อมต่อ ระบบจะตรวจและจำไว้ให้</p></div>`:''}
  <details class=panel ${cs.length?'':'open'}><summary style="cursor:pointer;font-weight:600;min-height:32px">สร้างแคมเปญใหม่</summary>
@@ -171,14 +182,14 @@ async function list(){C=null;const cs=await api('campaigns');const S0=CF.role===
  <div class=row style="margin-top:16px"><button class=btn id=mkb onclick="mk()">สร้างแคมเปญด้วย AI</button><span class=mut>ใช้เวลาตั้งแต่ไม่กี่วินาทีถึงหลายนาที ตามโมเดล</span></div></details>
  <div class=panel><h2>แคมเปญทั้งหมด</h2><p class=mut>${cs.length} รายการ</p>${cs.length?cs.map(c=>`<div class=crow><b>${esc(c.id)}</b><div>${esc(c.title)}</div><div>${pipe(c.counts)}${legend(c.counts)}</div><button class="btn sec sm" onclick="view('${esc(c.id)}')">เปิด</button></div>`).join(''):'<div class=empty-state>ยังไม่มีแคมเปญ กรอกฟอร์มด้านบนเพื่อสร้างแคมเปญแรก</div>'}</div>`}
 async function mk(){const b=$('#mkb');b.disabled=true;b.textContent='กำลังสร้าง…';
- try{const id=(await post('campaigns',{title:$('#t').value,objective:$('#o').value,audience:$('#a').value,posts:+$('#n').value,style_id:$('#st').value})).id;toast('สร้างแคมเปญแล้ว');view(id)}catch(e){b.disabled=false;b.textContent='สร้างแคมเปญด้วย AI'}}
-async function view(id,keep,step){C=await api('campaigns/'+id);const cnt={};C.posts.forEach(p=>cnt[p.status]=(cnt[p.status]||0)+1);
+ try{const id=(await post('campaigns',{title:$('#t').value,objective:$('#o').value,audience:$('#a').value,posts:+$('#n').value,style_id:$('#st').value},'AI กำลังเขียนโพสต์ทั้งชุด…')).id;toast('สร้างแคมเปญแล้ว');view(id)}catch(e){b.disabled=false;b.textContent='สร้างแคมเปญด้วย AI'}}
+async function view(id,keep,step){if(!keep)app.classList.add('loading');const y=scrollY;C=await api('campaigns/'+id);const cnt={};C.posts.forEach(p=>cnt[p.status]=(cnt[p.status]||0)+1);
  app.innerHTML=`<button class=back onclick="list()">← แคมเปญทั้งหมด</button><h1>${esc(C.title)}</h1>
  <p class=lead>${esc(C.id)}${C.objective?' · เป้าหมาย: '+esc(C.objective):''}${C.audience?' · กลุ่มเป้าหมาย: '+esc(C.audience):''}</p>
  <div class=panel>${pipe(cnt)}${legend(cnt)}</div>
  <div class=sheet-grid>${C.posts.map(p=>`<button class="tile d-${p.status}" onclick="openPost(${p.n})"><div class=ph><span class=no>${p.n}</span>${p.status==='WAITING_FOR_IMAGE'?'ยังไม่มีภาพ':`<img src="/api/campaigns/${esc(C.id)}/posts/${p.n}/image?v=${p.version}" alt="">`}</div>
  <div class=tt>${esc(p.topic||p.caption)}</div>${st(p.status)}${p.scheduled_at?`<div class=mut style="margin:2px 2px 0">ตั้งเวลา ${bkk(p.scheduled_at)}</div>`:''}</button>`).join('')}</div>`;
- if(keep)openPost(keep,step)}
+ scrollTo(0,keep?y:0);if(keep)openPost(keep,step)}
 const STEPS4=[['1','สร้างคอนเทนต์'],['2','สร้างภาพ'],['3','ตรวจสอบ'],['4','โพสต์และตั้งเวลา']];
 let stepN=1,SRC='api';
 const defStep=s=>({WAITING_FOR_IMAGE:2,IMAGE_UPLOADED:3,REJECTED:3,FAILED:3,PENDING_APPROVAL:3,APPROVED:4,PUBLISHING:4,PUBLISHED:4}[s]||1);
@@ -189,7 +200,8 @@ async function flush(){const p=curP(),g=i=>document.getElementById(i);if(!p||!g(
  [['fc','caption'],['fh','hashtags'],['fp','image_prompt']].forEach(([i,k])=>{if(g(i)&&g(i).value!==p[k])d[k]=g(i).value});
  if(Object.keys(d).length){await J('PATCH',pb(),d);Object.assign(p,d);if(d.caption!==undefined||d.hashtags!==undefined){await view(C.id,openN,stepN);return true}}}
 async function goStep(k){await flush();openPost(openN,k)}
-function openPost(n,step){openN=n;const p=curP();stepN=step||defStep(p.status);const s=p.status,adm=CF.role==='admin',lock=s==='PUBLISHING'||s==='PUBLISHED',has=s!=='WAITING_FOR_IMAGE',b=`campaigns/${C.id}/posts/${n}`;
+let lastN=0,lastStep=0;
+function openPost(n,step){const sc=$('#pn .bd')?.scrollTop||0,same=lastN===n&&lastStep===(step||defStep(curP().status));openN=n;const p=curP();stepN=step||defStep(p.status);const s=p.status,adm=CF.role==='admin',lock=s==='PUBLISHING'||s==='PUBLISHED',has=s!=='WAITING_FOR_IMAGE',b=`campaigns/${C.id}/posts/${n}`;
  const tabs=STEPS4.map(([i,l],x)=>`<button class="stp ${stepN===x+1?'on':''}" onclick="goStep(${x+1})"><b>${i}</b>${l}</button>`).join('');
  let body='';
  if(stepN===1)body=`<div class=one><label style="margin-top:0">ข้อความโพสต์</label><textarea id=fc rows=9 ${lock?'disabled':''} oninput="$('#cnt').textContent=this.value.length">${esc(p.caption)}</textarea><div class=mut style="text-align:right"><span id=cnt>${p.caption.length}</span> ตัวอักษร</div>
@@ -225,27 +237,27 @@ function openPost(n,step){openN=n;const p=curP();stepN=step||defStep(p.status);c
   <div class=row><input type=datetime-local id=sat style="width:auto;margin:0" ${lock?'disabled':''}><button class=btn ${lock?'disabled':''} onclick="setSched()">ตั้งเวลา</button>${sched?`<button class="btn bad" ${lock?'disabled':''} onclick="clrSched()">ยกเลิกเวลา</button>`:''}</div></div></div>`}
  $('#pn').innerHTML=`<header><h2>โพสต์ ${n}</h2>${st(s)}<button class="btn sec sm cl" onclick="closeSheet()" aria-label="ปิด">ปิด</button></header><nav class=stps>${tabs}</nav><div class=bd>${body}</div>
  <footer><button class="btn sec" ${stepN>1?'':'disabled'} onclick="goStep(${stepN-1})">ย้อนกลับ</button><span class=mut>ขั้นตอน ${stepN} จาก 4</span><button class="btn go" ${stepN<4?'':'disabled'} onclick="goStep(${stepN+1})">ถัดไป</button></footer>`;
- $('#ov').classList.add('open');document.body.style.overflow='hidden';$('.stp.on').scrollIntoView({inline:'center',block:'nearest'});if(stepN===2&&SRC==='md')mdLoad()}
+ lastN=n;lastStep=stepN;if(same)$('#pn .bd').scrollTop=sc;$('#ov').classList.add('open');document.body.style.overflow='hidden';$('.stp.on').scrollIntoView({inline:'center',block:'nearest'});if(stepN===2&&SRC==='md')mdLoad()}
 async function setSrc(k){await flush();SRC=k;openPost(openN,2)}
 async function chkFB(b){const m=$('#fbMsg');b.classList.add('busy');m.className='';m.textContent='กำลังตรวจสอบ…';
- try{await autoSave();const r=await fetch('/api/facebook/check',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({page_id:S.facebook.page_id||'',token:''})});const d=await r.json().catch(()=>({}));
+ busyOn('กำลังตรวจสอบ Facebook…');try{await autoSave();const r=await fetch('/api/facebook/check',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({page_id:S.facebook.page_id||'',token:''})});const d=await r.json().catch(()=>({}));
   if(r.ok){m.className='msgok';m.textContent='✓ เชื่อมต่อเพจ “'+d.name+'” สำเร็จ'}else{m.className='msgbad';m.textContent='เชื่อมต่อไม่ได้: '+String(d.detail||r.status).replace(/^Facebook failed: /,'')}}
- catch(e){m.className='msgbad';m.textContent='เชื่อมต่อไม่ได้'}b.classList.remove('busy')}
+ catch(e){m.className='msgbad';m.textContent='เชื่อมต่อไม่ได้'}busyOff('x');b.classList.remove('busy')}
 async function chkOllama(b){const m=$('#ollamaMsg');b.classList.add('busy');m.textContent='กำลังตรวจสอบ…';
  try{const r=await api('ollama/models?url='+encodeURIComponent(S.text.url||''));const L=r.models||[];
   $('#mdl').innerHTML=L.map(x=>`<option value="${esc(x)}">`).join('');
   m.textContent=L.length?'เชื่อมต่อสำเร็จ พบโมเดล: '+L.join(', '):'เชื่อมต่อได้ แต่ยังไม่มีโมเดลติดตั้ง (รัน ollama pull qwen2.5:7b)'}
  catch(e){m.textContent=''}b.classList.remove('busy')}
-function closeSheet(){$('#ov').classList.remove('open');document.body.style.overflow='';openN=0}
+function closeSheet(){lastN=0;$('#ov').classList.remove('open');document.body.style.overflow='';openN=0}
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')closeSheet()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 document.addEventListener('paste',e=>{if(!$('#ov').classList.contains('open')||!openN)return;const p=curP();if(!p||p.status==='PUBLISHING'||p.status==='PUBLISHED')return;
  const it=[...(e.clipboardData?.items||[])].find(x=>x.type.startsWith('image/'));if(!it)return;e.preventDefault();up(it.getAsFile())});
 async function mdLoad(save){if(save)await flush();const r=await fetch('/api/'+pb()+'/md',{credentials:'same-origin'});const t=$('#mdt');if(t)t.value=await r.text()}
 function copyMd(){const t=$('#mdt');t.select();(navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).catch(()=>document.execCommand('copy')).finally(()=>toast('คัดลอกข้อความแล้ว'))}
-async function rewrite(b){await flush();b.disabled=true;b.classList.add('busy');b.textContent='กำลังเขียน…';try{await post(pb()+'/rewrite',{hint:$('#hint').value});toast('เขียนข้อความใหม่แล้ว')}catch(e){}view(C.id,openN,1)}
-async function up(f){if(!f)return;await flush();const fd=new FormData();fd.append('file',f,f.name||'pasted.png');await api(pb()+'/image',{method:'POST',body:fd});toast('เพิ่มภาพแล้ว');view(C.id,openN,2)}
-async function gen(b){await flush();b.disabled=true;b.classList.add('busy');b.textContent='กำลังสร้างภาพ…';try{await post(pb()+'/generate-image?source='+SRC);toast('สร้างภาพแล้ว')}catch(e){}view(C.id,openN,2)}
-async function act(a,l){const bb=document.activeElement;if(bb&&bb.tagName==='BUTTON'){bb.classList.add('busy');bb.disabled=true}if(a==='publish'&&!confirm('โพสต์ขึ้น Facebook Page ตอนนี้?'))return;try{await post(pb()+'/'+a);toast(l+'แล้ว')}catch(e){}view(C.id,openN,stepN)}
+async function rewrite(b){await flush();b.disabled=true;b.classList.add('busy');b.textContent='กำลังเขียน…';try{await post(pb()+'/rewrite',{hint:$('#hint').value},'AI กำลังเขียนข้อความใหม่…');toast('เขียนข้อความใหม่แล้ว')}catch(e){}view(C.id,openN,1)}
+async function up(f){if(!f)return;await flush();const fd=new FormData();fd.append('file',f,f.name||'pasted.png');await api(pb()+'/image',{method:'POST',body:fd,busy:'กำลังอัปโหลดภาพ…'});toast('เพิ่มภาพแล้ว');view(C.id,openN,2)}
+async function gen(b){await flush();b.disabled=true;b.classList.add('busy');b.textContent='กำลังสร้างภาพ…';try{await post(pb()+'/generate-image?source='+SRC,undefined,'กำลังสร้างภาพ…');toast('สร้างภาพแล้ว')}catch(e){}view(C.id,openN,2)}
+async function act(a,l){const bb=document.activeElement;if(bb&&bb.tagName==='BUTTON'){bb.classList.add('busy');bb.disabled=true}if(a==='publish'&&!confirm('โพสต์ขึ้น Facebook Page ตอนนี้?'))return;try{await post(pb()+'/'+a,undefined,a==='publish'?'กำลังโพสต์ขึ้น Facebook…':'');toast(l+'แล้ว')}catch(e){}view(C.id,openN,stepN)}
 async function setSched(){const v=$('#sat').value;if(!v){toast('เลือกวันและเวลาก่อน');return}try{await post(pb()+'/schedule',{at:v+':00+07:00'});toast('ตั้งเวลาแล้ว')}catch(e){}view(C.id,openN,4)}
 async function clrSched(){try{await post(pb()+'/schedule',{at:null});toast('ยกเลิกเวลาแล้ว')}catch(e){}view(C.id,openN,4)}
 /* ===== ตัวอย่างภาพ ===== */
@@ -259,9 +271,9 @@ async function examples(){const [ex,conf]=await Promise.all([api('examples'),api
  <input id=en${e.id} value="${esc(e.name)}" aria-label="ชื่อ"><label>คำอธิบายสไตล์ที่ AI ใช้</label><textarea id=ed${e.id} rows=4>${esc(e.description)}</textarea>
  <label style="display:flex;align-items:center"><input type=checkbox id=eo${e.id} ${e.on?'checked':''}>เปิดใช้กับ AI</label>
  <div class=row style="margin-top:8px"><button class="btn sm" onclick="anaEx(${e.id},this)" ${vis?'':'disabled'}>ให้ AI อ่านสไตล์</button><button class="btn sec sm" onclick="saveEx(${e.id})">บันทึก</button><button class="btn bad sm" onclick="delEx(${e.id})">ลบ</button></div></div>`).join('')}</div>`:'<div class=empty-state>ยังไม่มีภาพตัวอย่าง เลือกไฟล์ภาพด้านบนเพื่อเพิ่มภาพแรก</div>'}</div>`}
-async function addEx(f){if(!f)return;const fd=new FormData();fd.append('file',f);fd.append('name',$('#exn').value);fd.append('style_id',$('#exs').value);await api('examples',{method:'POST',body:fd});toast('เพิ่มภาพแล้ว');examples()}
+async function addEx(f){if(!f)return;const fd=new FormData();fd.append('file',f);fd.append('name',$('#exn').value);fd.append('style_id',$('#exs').value);await api('examples',{method:'POST',body:fd,busy:'กำลังอัปโหลดภาพ…'});toast('เพิ่มภาพแล้ว');examples()}
 async function saveEx(id){await J('PATCH','examples/'+id,{name:$('#en'+id).value,description:$('#ed'+id).value,on:$('#eo'+id).checked});toast('บันทึกแล้ว');examples()}
-async function anaEx(id,b){b.disabled=true;b.textContent='กำลังอ่าน…';try{await post(`examples/${id}/analyze`);toast('AI อ่านสไตล์แล้ว')}catch(e){}examples()}
+async function anaEx(id,b){b.disabled=true;b.textContent='กำลังอ่าน…';try{await post(`examples/${id}/analyze`,undefined,'AI กำลังอ่านสไตล์ภาพ…');toast('AI อ่านสไตล์แล้ว')}catch(e){}examples()}
 async function delEx(id){if(confirm('ลบภาพตัวอย่างนี้?')){await api('examples/'+id,{method:'DELETE'});toast('ลบแล้ว');examples()}}
 /* ===== ตั้งค่า ===== */
 async function settings(){S=await api('settings');drawSet()}
