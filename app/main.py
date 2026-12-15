@@ -132,6 +132,9 @@ def post_md(c, camp, p):
                          audience=camp["audience"], style=st["name"], image_prompt=full_prompt(p, st, conf["poster"]), size=st["size"], references=refs_text(c, camp["style_id"]),
                          negative=st["negative"], caption=p["caption"], hashtags=p["hashtags"], status=p["status"], topic=p["topic"])
 
+SCENE_RULES = (". Square 1:1 photo. Absolutely no text, letters, numbers, logos, signs or watermarks anywhere in the image. "
+               "Keep the main subjects in the middle band; leave the top third and the bottom quarter calm and uncluttered (space for overlay text).")
+
 def full_prompt(p, st, poster=None):
     base = f"{p['image_prompt']}. {st['suffix']}".strip(". ") if st and st["suffix"] else p["image_prompt"]
     if not (poster and poster["on"]):
@@ -242,8 +245,10 @@ def get_post(c, cid, n, u):
 def download_md(cid: str, n: int, only: str = "", u=Depends(me)):
     c = db.conn()
     camp, p = get_post(c, cid, n, u)
-    if only == "prompt":      # just the text to paste into another image AI
+    if only in ("prompt", "scene"):      # just the text to paste into another image AI
         conf = cfg.load(c)
+        if only == "scene":   # picture only: the web page prints the Thai text itself, so no AI misspells it
+            return PlainTextResponse(full_prompt(p, style_of(conf, camp)) + SCENE_RULES)
         return PlainTextResponse(full_prompt(p, style_of(conf, camp), conf["poster"]))
     return PlainTextResponse(post_md(c, camp, p), headers={"Content-Disposition": f'attachment; filename="{cid}-POST-{n:02d}.md"'})
 
@@ -539,7 +544,7 @@ def config(u=Depends(me)):
     return {"role": u["role"], "username": u["username"], "styles": [{"id": x["id"], "name": x["name"]} for x in conf["styles"]],
             "image_ready": {k: bool(conf[n]["base_url"] and conf[n]["model"]) for k, n in (("api", "image"), ("local", "image_local"))},
             "image_model": {"api": conf["image"]["model"], "local": conf["image_local"]["model"]},
-            "poster": conf["poster"]["on"], "relay": relay.connected(), "fb": bool((conf["facebook"]["page_id"] and conf["facebook"]["key_set"]) or (os.environ.get("FB_PAGE_ID") and os.environ.get("FB_PAGE_TOKEN")))}
+            "poster": conf["poster"]["on"], "poster_cfg": {k: conf["poster"][k] for k in ("brand", "colors", "footer")}, "relay": relay.connected(), "fb": bool((conf["facebook"]["page_id"] and conf["facebook"]["key_set"]) or (os.environ.get("FB_PAGE_ID") and os.environ.get("FB_PAGE_TOKEN")))}
 
 @app.get("/api/settings")
 def get_settings(a=Depends(admin)):

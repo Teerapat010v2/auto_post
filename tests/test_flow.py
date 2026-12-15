@@ -356,3 +356,16 @@ def test_vision_falls_back_to_text_model_and_explains_failure(monkeypatch):
     assert sent["model"] == "vl"                                          # an explicit vision model still wins
     with pytest.raises(RuntimeError, match="could not read the image"):
         gemma.describe_image({"url": "http://x", "model": "bad", "vision_model": ""}, b"i")
+
+
+def test_scene_prompt_has_no_text_and_config_exposes_poster_style(env, monkeypatch):
+    app, _ = env
+    from app import gemma
+    a = client(app, "boss", "bosspassword1")
+    a.put("/api/settings", json={"poster": {"on": True, "brand": "B", "colors": "#F26B21 #0B2A5B", "footer": "โทร 1"}})
+    monkeypatch.setattr(gemma, "generate_posts", lambda t, o, au, n, tc, know, style, poster=False: [
+        dict(topic="t", image_prompt="factory scene", caption="c", hashtags="#a", headline="หัวข้อ", subline="", points="", offer="") for _ in range(n)])
+    cid = a.post("/api/campaigns", json={"title": "T", "posts": 1}).json()["id"]
+    t = a.get(f"/api/campaigns/{cid}/posts/1/md?only=scene").text
+    assert t.startswith("factory scene") and "no text" in t and "หัวข้อ" not in t and "POSTER LAYOUT" not in t
+    assert a.get("/api/config").json()["poster_cfg"] == {"brand": "B", "colors": "#F26B21 #0B2A5B", "footer": "โทร 1"}

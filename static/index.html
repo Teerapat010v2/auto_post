@@ -236,6 +236,8 @@ function openPost(n,step){const sc=$('#pn .bd')?.scrollTop||0,same=lastN===n&&la
   body=`<div class=two><div>${has?`<img class=pv src="/api/${b}/image?v=${p.version}" alt="">`:'<div class=ph>ยังไม่มีภาพ<br>เลือกวิธีสร้างภาพทางขวา</div>'}</div>
   <div><div class=seg>${src.map(([k,l])=>`<button class="${SRC===k?'on':''}" onclick="setSrc('${k}')">${l}</button>`).join('')}</div>
   <label>Prompt ภาพ</label><textarea id=fp rows=4 ${lock?'disabled':''}>${esc(p.image_prompt)}</textarea><div style="margin-top:12px">${info}</div>
+  ${CF.poster?`<div class=panel style="margin-top:14px"><h3>ตัวอักษรบนภาพให้ถูกต้อง 100%</h3><p class=mut>AI ภาพมักเขียนตัวอักษรไทยหรือเบอร์โทรเพี้ยน วิธีที่แน่นอนกว่า: คัดลอก prompt ฉาก (ไม่มีข้อความ) ไปสร้างภาพที่ AI อื่น อัปโหลดภาพกลับมา แล้วกดให้เว็บพิมพ์หัวข้อ จุดขาย แถบข้อเสนอ และข้อมูลติดต่อทับเอง ใช้ข้อความจากขั้นตอน 1 และ ตั้งค่า &gt; โปสเตอร์</p>
+   <div class=row><button class="btn sec" ${lock?'disabled':''} onclick="copyScene(this)">คัดลอก prompt ฉาก (ไม่มีข้อความ)</button><button class=btn ${lock||!has?'disabled':''} onclick="overlayText(this)">ใส่ข้อความบนภาพด้วยเว็บ</button></div>${has?'<p class=mut>ใช้กับภาพที่ไม่มีตัวอักษรเท่านั้น ถ้าภาพมีตัวอักษรอยู่แล้ว ข้อความจะซ้อนกัน</p>':''}</div>`:''}
   <label style="margin-top:18px">เพิ่มภาพที่ได้</label><label class=drop ${lock?'style="opacity:.4;pointer-events:none"':''} ondragover="event.preventDefault();this.classList.add('hot')" ondragleave="this.classList.remove('hot')" ondrop="event.preventDefault();this.classList.remove('hot');up(event.dataTransfer.files[0])"><span><b>กด Ctrl+V เพื่อวางภาพที่คัดลอกไว้</b></span><span>หรือลากไฟล์ภาพมาวาง หรือคลิกเพื่อเลือกไฟล์</span><input type=file hidden accept="image/png,image/jpeg,image/webp" onchange="up(this.files[0])"></label></div></div>`}
  if(stepN===3){const okT=!!p.caption.trim(),okI=has,okH=!!p.hashtags.trim();
   const ck=(ok,t,w)=>`<div class="ck ${ok?'y':w?'w':'n'}"><b>${ok?'✓':w?'!':'✕'}</b>${t}</div>`;
@@ -272,6 +274,55 @@ $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')closeSheet()});docum
 document.addEventListener('paste',e=>{if(!$('#ov').classList.contains('open')||!openN)return;const p=curP();if(!p||p.status==='PUBLISHING'||p.status==='PUBLISHED')return;
  const it=[...(e.clipboardData?.items||[])].find(x=>x.type.startsWith('image/'));if(!it)return;e.preventDefault();up(it.getAsFile())});
 async function mdLoad(save){if(save)await flush();const r=await fetch('/api/'+pb()+'/md',{credentials:'same-origin'});const t=$('#mdt');if(t)t.value=await r.text()}
+/* Poster text is printed here, in the browser, so Thai spelling and contact details are exact (image AIs garble them). */
+function pcolors(){const h=(CF.poster_cfg?.colors||'').match(/#[0-9a-fA-F]{6}/g)||[];return{accent:h[0]||'#F26B21',base:h[1]||'#0B2A5B'}}
+function wrapTh(ctx,runs,maxW){ // runs: [{t,hl}] -> lines of [{w,hl}]; Thai has no spaces, so break on Intl.Segmenter words
+ const seg=window.Intl&&Intl.Segmenter?new Intl.Segmenter('th',{granularity:'word'}):null,words=[];
+ for(const r of runs){const parts=seg?[...seg.segment(r.t)].map(x=>x.segment):[...r.t];for(const w of parts)words.push({w,hl:r.hl})}
+ const lines=[[]];let cur=0;for(const x of words){const m=ctx.measureText(x.w).width;if(cur+m>maxW&&lines.at(-1).length&&x.w.trim()){lines.push([]);cur=0}if(!(cur===0&&!x.w.trim())){lines.at(-1).push(x);cur+=m}}
+ return lines}
+function mkruns(s){return s.split('*').map((t,i)=>({t,hl:i%2===1})).filter(r=>r.t)}
+function lineW(ctx,l){return l.reduce((a,x)=>a+ctx.measureText(x.w).width,0)}
+function fitText(ctx,txt,maxW,maxH,sizes,weight){const runs=mkruns(txt);for(const sz of sizes){ctx.font=`${weight} ${sz}px ${FONT}`;const L=wrapTh(ctx,runs,maxW);if(L.length*sz*1.22<=maxH)return{sz,L}}
+ const sz=sizes.at(-1);ctx.font=`${weight} ${sz}px ${FONT}`;return{sz,L:wrapTh(ctx,runs,maxW)}}
+const FONT='"Noto Sans Thai","Leelawadee UI","Tahoma",sans-serif';
+function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,h,r):ctx.rect(x,y,w,h)}
+function drawLines(ctx,L,sz,x,y,align,hlColor,color){ctx.textBaseline='top';L.forEach((l,i)=>{const w=lineW(ctx,l);let px=align==='center'?x-w/2:x;ctx.textAlign='left';
+ for(const t of l){ctx.fillStyle=t.hl?hlColor:color;ctx.fillText(t.w,px,y+i*sz*1.22);px+=ctx.measureText(t.w).width}})}
+async function composePoster(imgEl,p){
+ const S=1080,c=document.createElement('canvas');c.width=c.height=S;const ctx=c.getContext('2d'),{accent,base}=pcolors(),cfg=CF.poster_cfg||{};
+ const iw=imgEl.naturalWidth,ih=imgEl.naturalHeight,k=Math.max(S/iw,S/ih);ctx.drawImage(imgEl,(S-iw*k)/2,(S-ih*k)/2,iw*k,ih*k);
+ let g=ctx.createLinearGradient(0,0,0,S*.42);g.addColorStop(0,base+'F2');g.addColorStop(.62,base+'B3');g.addColorStop(1,base+'00');ctx.fillStyle=g;ctx.fillRect(0,0,S,S*.42);
+ // logo tab
+ if(cfg.brand){ctx.font=`700 34px ${FONT}`;const tw=Math.min(ctx.measureText(cfg.brand).width+90,S*.8),th=S*.085;ctx.fillStyle='#fff';ctx.beginPath();ctx.roundRect?ctx.roundRect((S-tw)/2,-30,tw,th+30,[0,0,28,28]):ctx.rect((S-tw)/2,0,tw,th);ctx.fill();
+  ctx.fillStyle=base;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(cfg.brand,S/2,th/2+2)}
+ // headline + subline
+ ctx.shadowColor='rgba(0,0,0,.45)';ctx.shadowBlur=14;let y=S*.115;
+ if(p.headline.trim()){const h=fitText(ctx,p.headline.trim(),S*.88,S*.25,[104,92,82,72,62,54],800);ctx.font=`800 ${h.sz}px ${FONT}`;drawLines(ctx,h.L,h.sz,S*.06,y,'left',accent,'#fff');y+=h.L.length*h.sz*1.22+12}
+ if(p.subline.trim()){const h=fitText(ctx,p.subline.trim(),S*.88,S*.1,[44,40,36,32],600);ctx.font=`600 ${h.sz}px ${FONT}`;drawLines(ctx,h.L,h.sz,S*.06,y,'left',accent,'#fff')}
+ ctx.shadowBlur=0;ctx.shadowColor='transparent';
+ // points panel
+ const pts=p.points.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,4);
+ if(pts.length){const px=S*.04,pw=S*.92,py=S*.585,ph=S*.185;ctx.fillStyle=base+'D1';rr(ctx,px,py,pw,ph,26);ctx.fill();
+  pts.forEach((t,i)=>{const col=i%2,row=Math.floor(i/2),cw=pw/2,cx=px+col*cw+30,cy=py+22+row*(ph-30)/2,mh=(ph-44)/2;
+   ctx.fillStyle=accent;ctx.beginPath();ctx.arc(cx+24,cy+mh/2,24,0,7);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=6;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(cx+13,cy+mh/2+1);ctx.lineTo(cx+21,cy+mh/2+9);ctx.lineTo(cx+36,cy+mh/2-8);ctx.stroke();
+   const f=fitText(ctx,t,cw-120,mh+8,[34,30,27,24],600);ctx.font=`600 ${f.sz}px ${FONT}`;drawLines(ctx,f.L,f.sz,cx+64,cy+mh/2-f.L.length*f.sz*.61,'left','#fff','#fff')})}
+ // offer banner
+ if(p.offer.trim()){const by=S*.79,bh=S*.082,sk=40;ctx.fillStyle=accent;ctx.beginPath();ctx.moveTo(S*.04+sk,by);ctx.lineTo(S*.96,by);ctx.lineTo(S*.96-sk,by+bh);ctx.lineTo(S*.04,by+bh);ctx.closePath();ctx.fill();
+  const f=fitText(ctx,p.offer.trim(),S*.8,bh-10,[44,40,36,32,28],800);ctx.font=`800 ${f.sz}px ${FONT}`;drawLines(ctx,f.L,f.sz,S/2,by+(bh-f.L.length*f.sz*1.22)/2+2,'center','#fff','#fff')}
+ // footer band
+ const foot=(cfg.footer||'').split('\n').map(x=>x.trim()).filter(Boolean);
+ if(foot.length){const fy=S*.885,fh=S-fy;ctx.fillStyle=base;ctx.fillRect(0,fy,S,fh);ctx.fillStyle=accent;ctx.fillRect(0,fy,S,5);
+  const cols=Math.min(foot.length,3),rows=Math.ceil(foot.length/cols),cw=S/cols;
+  foot.forEach((t,i)=>{const col=i%cols,row=Math.floor(i/cols);ctx.font=`700 36px ${FONT}`;let sz=36;while(sz>20&&ctx.measureText(t).width>cw-30){sz-=2;ctx.font=`700 ${sz}px ${FONT}`}
+   ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(t,cw*col+cw/2,fy+5+(fh-5)*(row+.5)/rows)})}
+ return new Promise(r=>c.toBlob(r,'image/png'))}
+async function overlayText(b){await flush();const p=curP();b.classList.add('busy');
+ try{const im=new Image();im.src=`/api/${pb()}/image?v=${p.version}`;await im.decode();const blob=await composePoster(im,p);
+  const fd=new FormData();fd.append('file',blob,'poster.png');await api(pb()+'/image',{method:'POST',body:fd,busy:'กำลังอัปโหลดภาพ…'});toast('ใส่ข้อความบนภาพแล้ว');view(C.id,openN,2)}
+ catch(e){toast('ใส่ข้อความไม่ได้ '+(e.message||''))}b.classList.remove('busy')}
+async function copyScene(b){await flush();b.classList.add('busy');try{const t=await (await fetch('/api/'+pb()+'/md?only=scene',{credentials:'same-origin'})).text();
+ try{await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}toast('คัดลอก prompt ฉาก (ไม่มีข้อความ) แล้ว')}catch(e){toast('คัดลอกไม่ได้')}b.classList.remove('busy')}
 async function copyPrompt(b){await flush();b.classList.add('busy');try{const t=await (await fetch('/api/'+pb()+'/md?only=prompt',{credentials:'same-origin'})).text();
  try{await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}toast('คัดลอก prompt ภาพแล้ว')}catch(e){toast('คัดลอกไม่ได้')}b.classList.remove('busy')}
 function copyMd(){const t=$('#mdt');t.select();(navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).catch(()=>document.execCommand('copy')).finally(()=>toast('คัดลอกข้อความแล้ว'))}
@@ -319,7 +370,7 @@ function drawSet(){const sv=`<div class=row style="margin-top:16px"><button clas
   h=`<h2>สร้างภาพ</h2><p class=mut>ตั้งได้ 2 แหล่ง ทั้งคู่ใช้ API แบบ OpenAI: เรียก {Base URL}/images/generations แล้วเลือกใช้ตอนสร้างภาพในขั้นตอนที่ 2</p>`+blk('image','API ภายนอก','เช่น OpenAI หรือบริการสร้างภาพที่รองรับรูปแบบเดียวกัน','https://api.openai.com/v1')+blk('image_local','AI ในเครื่อง','เซิร์ฟเวอร์สร้างภาพในเครือข่ายของคุณ (เช่น ComfyUI หรือ Stable Diffusion ที่เปิด API แบบ OpenAI)','http://192.168.1.50:8080/v1')+sv}
  if(sub==='poster')h=`<h2>โปสเตอร์</h2><p class=mut>ทำให้ prompt ภาพและไฟล์ .md เป็นแบบโปสเตอร์มีข้อความ เพื่อเอาไปสร้างภาพในโปรแกรม AI อื่น (หรือ API ที่เขียนตัวอักษรได้) AI จะเขียนหัวข้อ จุดขาย และข้อเสนอให้ทุกโพสต์ ส่วนโลโก้ สี และข้อมูลติดต่อใช้ค่าด้านล่างเหมือนกันทุกโพสต์</p>
   <label style="display:flex;align-items:center"><input type=checkbox ${S.poster.on?'checked':''} onchange="set('poster.on',this.checked)">เปิดโหมดโปสเตอร์ (มีผลกับแคมเปญที่สร้างต่อจากนี้)</label>
-  <div class=g2><div><label>ชื่อแบรนด์บนแท็บโลโก้</label><input ${bind('poster.brand',S.poster.brand)} placeholder="GURUIT Solution Co., Ltd."></div><div><label>สีหลักและสีเน้น</label><input ${bind('poster.colors',S.poster.colors)} placeholder="deep navy blue background, brand orange #F26B21 accents, white text"></div></div>
+  <div class=g2><div><label>ชื่อแบรนด์บนแท็บโลโก้</label><input ${bind('poster.brand',S.poster.brand)} placeholder="GURUIT Solution Co., Ltd."></div><div><label>สี (ใส่รหัสสี #RRGGBB: ตัวแรก = สีเน้น ตัวที่สอง = สีพื้น)</label><input ${bind('poster.colors',S.poster.colors)} placeholder="brand orange #F26B21 accents, deep navy blue #0B2A5B background, white text"></div></div>
   <label>เลย์เอาต์และหน้าตาโปสเตอร์ (ภาษาอังกฤษ)</label>${area('poster.layout',S.poster.layout,5)}
   <label>ข้อมูลที่พิมพ์ท้ายภาพทุกโพสต์ (บรรทัดละข้อ พิมพ์ให้ตรงทุกตัวอักษร)</label>${area('poster.footer',S.poster.footer,4)}
   <p class=mut>ตัวอย่าง: โทร 02-114-7328 ต่อ 101 · LINE @guruitsupport · www.guruitsolution.com</p>${sv}`;
