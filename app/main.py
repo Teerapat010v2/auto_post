@@ -13,7 +13,7 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from PIL import Image
 from pydantic import BaseModel, Field
 
-from . import db, facebook, gemma, imagegen, relay, settings as cfg
+from . import backup, db, facebook, gemma, imagegen, relay, settings as cfg
 from .setup import bootstrap, create_user
 
 @asynccontextmanager
@@ -21,10 +21,14 @@ async def lifespan(_):
     recover_stuck()
     if os.environ.get("SCHEDULER", "1") == "1":
         threading.Thread(target=scheduler_loop, daemon=True).start()
+    if backup.enabled():
+        threading.Thread(target=backup.loop, daemon=True).start()
     yield
+    backup.push()      # deploy/shutdown: send the last changes before the disk goes away
 
 app = FastAPI(lifespan=lifespan)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
+backup.restore()      # fresh disk + cloud copy -> get the data back before the first admin is created
 bootstrap()
 ph = PasswordHasher()
 SESSION_AGE = 8 * 3600
@@ -563,7 +567,7 @@ def config(u=Depends(me)):
     return {"role": u["role"], "username": u["username"], "styles": [{"id": x["id"], "name": x["name"]} for x in conf["styles"]],
             "image_ready": {k: bool(conf[n]["base_url"] and conf[n]["model"]) for k, n in (("api", "image"), ("local", "image_local"))},
             "image_model": {"api": conf["image"]["model"], "local": conf["image_local"]["model"]},
-            "assets": asset_list(db.conn()), "poster": conf["poster"]["on"], "poster_cfg": {k: conf["poster"][k] for k in ("brand", "colors", "footer")}, "relay": relay.connected(), "fb": bool((conf["facebook"]["page_id"] and conf["facebook"]["key_set"]) or (os.environ.get("FB_PAGE_ID") and os.environ.get("FB_PAGE_TOKEN")))}
+            "assets": asset_list(db.conn()), "backup": {"on": backup.enabled(), "last": backup.state["last"], "error": backup.state["error"]}, "poster": conf["poster"]["on"], "poster_cfg": {k: conf["poster"][k] for k in ("brand", "colors", "footer")}, "relay": relay.connected(), "fb": bool((conf["facebook"]["page_id"] and conf["facebook"]["key_set"]) or (os.environ.get("FB_PAGE_ID") and os.environ.get("FB_PAGE_TOKEN")))}
 
 @app.get("/api/settings")
 def get_settings(a=Depends(admin)):

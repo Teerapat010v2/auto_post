@@ -16,6 +16,16 @@ services:
         value: "1"
       - key: DATA_DIR
         value: /tmp/data
+      - key: BACKUP_S3_ENDPOINT      # S3-compatible bucket that keeps the data across deploys (see USAGE.md)
+        sync: false
+      - key: BACKUP_S3_BUCKET
+        sync: false
+      - key: BACKUP_S3_KEY_ID
+        sync: false
+      - key: BACKUP_S3_SECRET
+        sync: false
+      - key: BACKUP_S3_REGION
+        sync: false
       - key: ADMIN_USER
         sync: false
       - key: ADMIN_PASSWORD

@@ -277,6 +277,8 @@ document.addEventListener('paste',e=>{if(!$('#ov').classList.contains('open')||!
  const it=[...(e.clipboardData?.items||[])].find(x=>x.type.startsWith('image/'));if(!it)return;e.preventDefault();up(it.getAsFile())});
 async function mdLoad(save){if(save)await flush();const r=await fetch('/api/'+pb()+'/md',{credentials:'same-origin'});const t=$('#mdt');if(t)t.value=await r.text()}
 /* Poster text is printed here, in the browser, so Thai spelling and contact details are exact (image AIs garble them). */
+function bkNote(){const b=CF.backup||{};if(!b.on)return '<span style="color:#b45309">ยังไม่ได้เปิดสำรองข้อมูลบนคลาวด์ ข้อมูลอาจหายเมื่อเซิร์ฟเวอร์รีสตาร์ต</span>';
+ return b.error?'<span style="color:#b91c1c">สำรองข้อมูลบนคลาวด์ผิดพลาด: '+esc(b.error)+'</span>':'สำรองข้อมูลบนคลาวด์: เปิดอยู่'+(b.last?' · ล่าสุด '+new Date(b.last*1000).toLocaleTimeString('th-TH'):'')}
 function campAssets(){const ids=(C?.asset_ids||'').split(',').filter(Boolean).map(Number);return(CF.assets||[]).filter(a=>ids.includes(a.id))}
 function pcolors(){const h=(CF.poster_cfg?.colors||'').match(/#[0-9a-fA-F]{6}/g)||[];return{accent:h[0]||'#F26B21',base:h[1]||'#0B2A5B'}}
 function wrapTh(ctx,runs,maxW){ // runs: [{t,hl}] -> lines of [{w,hl}]; Thai has no spaces, so break on Intl.Segmenter words
@@ -397,7 +399,7 @@ function drawSet(){const sv=`<div class=row style="margin-top:16px"><button clas
   <div class=row style="margin-top:12px"><button class="btn sec" onclick="S.knowledge.push({id:'k'+rid(),title:'prompt ใหม่',body:'',on:true});chg()">เพิ่มชุด prompt</button></div>${sv}`;
  if(sub==='md')h=`<h2>เทมเพลตไฟล์ .md</h2><p class=mut>ตัวแปรที่ใช้ได้: {campaign_id} {post_id} {topic} {objective} {audience} {style} {references} {image_prompt} {size} {negative} {caption} {hashtags} {status}</p>${area('md_template',S.md_template,18)}${sv}`;
  if(sub==='users')h=`<h2>ผู้ใช้</h2><p class=mut>ผู้ใช้ทั่วไปสร้างแคมเปญและส่งอนุมัติได้ แต่อนุมัติหรือโพสต์เองไม่ได้</p><div class=g2><div><label>ชื่อผู้ใช้</label><input id=nu></div><div><label>รหัสผ่าน (อย่างน้อย 10 ตัว)</label><input id=np type=password autocomplete=new-password></div></div><div style="margin-top:16px"><button class=btn onclick="addUser()">เพิ่มผู้ใช้</button></div>`;
- app.innerHTML=`<h1>ตั้งค่า</h1><p class=lead>ปรับโมเดล API สไตล์ Prompt และเทมเพลตของระบบ</p><div class=setgrid><div class=subnav>${SUBS.map(([k,l])=>`<button class="${sub===k?'on':''}" onclick="sub='${k}';chg()">${l}</button>`).join('')}</div><div class=form>${h}</div></div>`}
+ app.innerHTML=`<h1>ตั้งค่า</h1><p class=lead>ปรับโมเดล API สไตล์ Prompt และเทมเพลตของระบบ · ${bkNote()}</p><div class=setgrid><div class=subnav>${SUBS.map(([k,l])=>`<button class="${sub===k?'on':''}" onclick="sub='${k}';chg()">${l}</button>`).join('')}</div><div class=form>${h}</div></div>`}
 const LOCALH=['127.0.0.1','localhost'],okJob=u=>{try{const x=new URL(u);return LOCALH.includes(x.hostname)&&/\/(api\/chat|images\/generations)$/.test(x.pathname)}catch(e){return false}};
 let BR=0;const nap=ms=>new Promise(r=>setTimeout(r,ms));
 /* Browser bridge: this tab runs the AI calls against Ollama on this PC (localhost) for the server. Only while the page is open. */

@@ -4,6 +4,7 @@ python-multipart
 argon2-cffi
 itsdangerous
 httpx
+boto3
 pillow
 pytest
 python-dotenv

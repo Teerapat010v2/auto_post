@@ -1,4 +1,5 @@
 import io, os
+from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -394,3 +395,41 @@ def test_assets_and_visual_note_reach_prompts(env, monkeypatch):
         assert "BRANDMARK" not in t, url                       # the logo is drawn by the page, never described to the image AI
     a.delete(f"/api/assets/{man}")
     assert "short black hair" not in u.get(base + "/md?only=scene").text and u.get(f"/api/assets/{man}/image").status_code == 404
+
+
+class FakeS3:
+    """Directory-backed stand-in for the three boto3 calls backup.py uses."""
+    def __init__(self, root): self.root = root; self.puts = []
+    def upload_file(self, path, bucket, key):
+        d = self.root / key; d.parent.mkdir(parents=True, exist_ok=True); d.write_bytes(Path(path).read_bytes()); self.puts.append(key)
+    def download_file(self, bucket, key, path): Path(path).write_bytes((self.root / key).read_bytes())
+    def list_objects_v2(self, Bucket, Prefix, **k):
+        return {"Contents": [{"Key": p.relative_to(self.root).as_posix()} for p in self.root.rglob("*") if p.is_file() and p.relative_to(self.root).as_posix().startswith(Prefix)]}
+
+
+def test_cloud_backup_survives_a_wiped_disk(tmp_path, monkeypatch):
+    import sqlite3
+    from app import backup, db
+    for k in ("ENDPOINT", "BUCKET", "KEY_ID", "SECRET"):
+        monkeypatch.setenv("BACKUP_S3_" + k, "x")
+    cloud, s3 = tmp_path / "cloud", None
+    s3 = FakeS3(cloud)
+    disk1, disk2 = tmp_path / "disk1", tmp_path / "disk2"
+    monkeypatch.setattr(db, "DATA", disk1); backup._sent.clear()
+    c = db.conn(); c.execute("INSERT INTO settings(key,value) VALUES('k','keep me')"); c.commit(); c.close()
+    (disk1 / "uploads" / "CAM-1").mkdir(parents=True); (disk1 / "uploads" / "CAM-1" / "1.png").write_bytes(b"IMG")
+    assert backup.push(s3) == 2 and sorted(s3.puts) == ["ai-content/app.db", "ai-content/uploads/CAM-1/1.png"]
+    assert backup.push(s3) == 0                                          # nothing changed: nothing uploaded
+    c = db.conn(); c.execute("INSERT INTO settings(key,value) VALUES('k2','v2')"); c.commit(); c.close()
+    assert backup.push(s3) == 1                                          # only the database again
+    # new server, empty disk
+    monkeypatch.setattr(db, "DATA", disk2); backup._sent.clear()
+    assert backup.restore(s3) == 2
+    rc = sqlite3.connect(disk2 / "app.db"); r = rc.execute("SELECT key,value FROM settings ORDER BY key").fetchall(); rc.close()
+    assert r == [("k", "keep me"), ("k2", "v2")] and (disk2 / "uploads/CAM-1/1.png").read_bytes() == b"IMG"
+    assert backup.push(s3) == 0                                          # restored files are not sent back up
+    assert backup.restore(s3) == 0                                       # an existing local database is never overwritten
+    (cloud / "ai-content" / "evil").mkdir(); (cloud / "ai-content" / "evil" / "x").write_bytes(b"1")
+    s3.list_objects_v2 = lambda Bucket, Prefix, **k: {"Contents": [{"Key": "ai-content/../../escape.txt"}]}
+    (disk2 / "app.db").unlink(); assert backup.restore(s3) == 0 and not (tmp_path / "escape.txt").exists()   # keys cannot leave the data folder
+    backup._sent.clear()
