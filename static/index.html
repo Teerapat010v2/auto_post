@@ -112,7 +112,22 @@ input[type=checkbox]{width:auto;margin-right:8px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:8px;z-index:60;display:none;font-size:14px}
 @media(max-width:900px){.crow{grid-template-columns:1fr;gap:6px}.setgrid{grid-template-columns:1fr}.subnav{flex-direction:row;overflow-x:auto;position:static}
  #pn .bd{grid-template-columns:1fr}#pn .bd .two{grid-template-columns:1fr}.stp{min-width:110px;padding:10px 6px;font-size:13px}.g2{grid-template-columns:1fr}#bar{gap:8px 12px;padding:8px 12px;height:auto;flex-wrap:wrap}#bar nav{order:3;width:100%;overflow-x:auto;height:44px}#bar nav button{white-space:nowrap}#bar .me span{display:none}#pn footer{padding:10px 14px}#pn header{padding:12px 14px}#pn .bd{padding:14px}#pn footer .go{margin-left:0;width:100%}.trk{flex-wrap:wrap}main{padding:20px 14px 80px}}
-@media(prefers-reduced-motion:reduce){#ov.open #pn{animation:none}}
+
+.btn,.seg button,.stp,#bar nav button{transition:transform .12s ease,background-color .15s,border-color .15s,box-shadow .15s,color .15s}
+.btn:not(:disabled):hover{box-shadow:0 3px 10px #1B22332e}
+.btn:not(:disabled):active{transform:scale(.97);box-shadow:none}
+.tile{transition:transform .15s ease,box-shadow .15s ease,border-color .15s}.tile:hover{transform:translateY(-2px);box-shadow:0 8px 18px #1B22331f}.tile:active{transform:scale(.98)}
+.stp b{transition:background .2s,transform .2s}.stp.on b{transform:scale(1.12)}
+#pn .bd{animation:swap .2s ease-out}@keyframes swap{from{opacity:.25}to{opacity:1}}
+#pn img.pv,.fb img{animation:imgin .3s ease-out}@keyframes imgin{from{opacity:0;transform:scale(.98)}to{opacity:1;transform:none}}
+#toast{animation:toastin .2s ease-out}@keyframes toastin{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
+.btn.busy{pointer-events:none}.btn.busy::before{content:"";width:14px;height:14px;border:2px solid #ffffff66;border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}
+.btn.sec.busy::before,.btn.bad.busy::before{border-color:#1B223340;border-top-color:var(--ink)}@keyframes spin{to{transform:rotate(1turn)}}
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:96px;padding:14px;border:2px dashed #AEB6C7;border-radius:8px;background:#fff;color:var(--mut);text-align:center;cursor:pointer;transition:border-color .15s,background .15s,transform .15s}
+.drop:hover,.drop.hot{border-color:var(--pri);background:#F3F6FE;color:var(--ink)}.drop.hot{transform:scale(1.01)}.drop b{color:var(--ink)}
+.savest{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--mut)}.savest.ok{color:var(--c-ok)}.savest.bad{color:var(--bad)}.savest.ok b{animation:pop .35s ease-out}@keyframes pop{0%{transform:scale(.4)}70%{transform:scale(1.25)}100%{transform:scale(1)}}
+.msgok{color:var(--c-ok)}.msgbad{color:var(--bad)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
 <header id="bar"></header><main id="app"></main>
 <div id="ov"><div id="pn" role="dialog" aria-modal="true"></div></div><div id="toast" role="status"></div>
@@ -124,7 +139,7 @@ const ORDER=['WAITING_FOR_IMAGE','IMAGE_UPLOADED','REJECTED','FAILED','PENDING_A
 const st=s=>`<span class="st d-${s}">${ST[s]||s}</span>`;
 let CF=null,S=null,tab='camp',sub='text',C=null,openN=0,t0;
 const ERRTH={'bad credentials':'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง','locked, try later':'ล็อกอินผิดหลายครั้ง ลองใหม่ภายหลัง','password too short':'รหัสผ่านต้องยาวอย่างน้อย 10 ตัวอักษร','not an image':'ไฟล์นี้ไม่ใช่ภาพ','PNG/JPG/WEBP only':'รองรับเฉพาะ PNG, JPG, WEBP','image too large':'ไฟล์ภาพใหญ่เกินไป','needs image and caption first':'ต้องมีภาพและข้อความก่อนส่งอนุมัติ','not pending approval':'โพสต์นี้ไม่ได้อยู่ในสถานะรออนุมัติ','not approved':'โพสต์นี้ยังไม่ได้รับอนุมัติ','post already publishing/published':'โพสต์นี้กำลังโพสต์หรือโพสต์แล้ว','publish failed; check the Page before retrying':'โพสต์ไม่สำเร็จ ตรวจที่หน้าเพจก่อนลองใหม่','posts must be 1-31':'จำนวนโพสต์ต้องอยู่ระหว่าง 1–31','bad time (need ISO-8601 with timezone)':'รูปแบบเวลาไม่ถูกต้อง','time must be in the future (within 1 year)':'ต้องเลือกเวลาในอนาคต (ไม่เกิน 1 ปี)'};
-const ERRPRE=[['image AI failed','สร้างภาพไม่สำเร็จ ตรวจ API หรือเซิร์ฟเวอร์ภาพที่ ตั้งค่า > สร้างภาพ'],['vision AI failed','ให้ AI อ่านภาพไม่สำเร็จ ตรวจโมเดลอ่านภาพที่ ตั้งค่า > ข้อความ AI'],['AI failed','AI เขียนข้อความไม่สำเร็จ ตรวจ Ollama ที่ ตั้งค่า > ข้อความ AI']];
+const ERRPRE=[['Facebook failed','เชื่อม Facebook ไม่สำเร็จ ตรวจที่ ตั้งค่า > Facebook'],['image AI failed','สร้างภาพไม่สำเร็จ ตรวจ API หรือเซิร์ฟเวอร์ภาพที่ ตั้งค่า > สร้างภาพ'],['vision AI failed','ให้ AI อ่านภาพไม่สำเร็จ ตรวจโมเดลอ่านภาพที่ ตั้งค่า > ข้อความ AI'],['AI failed','AI เขียนข้อความไม่สำเร็จ ตรวจ Ollama ที่ ตั้งค่า > ข้อความ AI']];
 function toast(m){m=ERRTH[m]||(ERRPRE.find(([k])=>String(m).startsWith(k))||[])[1]||m;const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t0);t0=setTimeout(()=>t.style.display='none',2600)}
 async function api(p,o={}){const r=await fetch('/api/'+p,{credentials:'same-origin',...o});
   if(r.status===401){loginView();throw 0}
@@ -144,7 +159,7 @@ async function start(){CF=await api('config');const adm=CF.role==='admin';
  bar.innerHTML=`<span class=brand>AI Content</span><nav>${nv('camp','แคมเปญ')}${adm?nv('ex','ตัวอย่างภาพ')+nv('set','ตั้งค่า'):''}</nav>
  <div class=me><span>${esc(CF.username)} (${adm?'แอดมิน':'ผู้ใช้'})</span><button class="btn sec sm" onclick="logout()">ออกจากระบบ</button></div>`;
  ({camp:list,ex:examples,set:settings}[adm?tab:'camp'])();bridge()}
-function go(t){tab=t;C=null;closeSheet();start()}
+function go(t){if(ST0)autoSave();tab=t;C=null;closeSheet();start()}
 /* ===== แคมเปญ ===== */
 async function list(){C=null;const cs=await api('campaigns');const S0=CF.role==='admin'?await api('settings'):null;
  app.innerHTML=`<h1>แคมเปญ</h1><p class=lead>ให้ AI เขียนโพสต์ทั้งชุด แล้วตรวจภาพ ส่งอนุมัติ และโพสต์ขึ้น Facebook ทีละโพสต์</p>
@@ -190,7 +205,7 @@ function openPost(n,step){openN=n;const p=curP();stepN=step||defStep(p.status);c
   body=`<div class=two><div>${has?`<img class=pv src="/api/${b}/image?v=${p.version}" alt="">`:'<div class=ph>ยังไม่มีภาพ<br>เลือกวิธีสร้างภาพทางขวา</div>'}</div>
   <div><div class=seg>${src.map(([k,l])=>`<button class="${SRC===k?'on':''}" onclick="setSrc('${k}')">${l}</button>`).join('')}</div>
   <label>Prompt ภาพ</label><textarea id=fp rows=4 ${lock?'disabled':''}>${esc(p.image_prompt)}</textarea><div style="margin-top:12px">${info}</div>
-  <label style="margin-top:18px">อัปโหลดภาพที่ได้</label><label class="btn sec" style="margin:0;cursor:pointer;color:var(--ink)">เลือกไฟล์ภาพ<input type=file hidden ${lock?'disabled':''} accept="image/png,image/jpeg,image/webp" onchange="up(this.files[0])"></label></div></div>`}
+  <label style="margin-top:18px">เพิ่มภาพที่ได้</label><label class=drop ${lock?'style="opacity:.4;pointer-events:none"':''} ondragover="event.preventDefault();this.classList.add('hot')" ondragleave="this.classList.remove('hot')" ondrop="event.preventDefault();this.classList.remove('hot');up(event.dataTransfer.files[0])"><span><b>กด Ctrl+V เพื่อวางภาพที่คัดลอกไว้</b></span><span>หรือลากไฟล์ภาพมาวาง หรือคลิกเพื่อเลือกไฟล์</span><input type=file hidden accept="image/png,image/jpeg,image/webp" onchange="up(this.files[0])"></label></div></div>`}
  if(stepN===3){const okT=!!p.caption.trim(),okI=has,okH=!!p.hashtags.trim();
   const ck=(ok,t,w)=>`<div class="ck ${ok?'y':w?'w':'n'}"><b>${ok?'✓':w?'!':'✕'}</b>${t}</div>`;
   let act='';
@@ -204,7 +219,7 @@ function openPost(n,step){openN=n;const p=curP();stepN=step||defStep(p.status);c
   const tip=ap?'โพสต์นี้ได้รับอนุมัติแล้ว':s==='PUBLISHED'?'โพสต์ขึ้น Facebook เรียบร้อย':s==='PENDING_APPROVAL'?'ยังรอแอดมินอนุมัติ':'ยังไม่ได้รับอนุมัติ';
   body=`<div class=one><div class=panel style="margin-bottom:16px"><div class=row style="justify-content:space-between"><b>${tip}</b>${st(s)}</div>${s==='PUBLISHED'&&p.fb_post_id?`<p class=mut style="margin:6px 0 0">รหัสโพสต์ Facebook: ${esc(p.fb_post_id)}</p>`:''}
   ${!ap&&!lock?'<p class=mut style="margin:6px 0 0">ตั้งเวลาไว้ล่วงหน้าได้ แต่ระบบจะโพสต์เมื่อถึงเวลาก็ต่อเมื่อโพสต์ได้รับอนุมัติแล้ว</p>':''}${s==='FAILED'&&p.error?`<p class=mut style="margin:6px 0 0;color:var(--bad)">${esc(p.error)}</p>`:''}</div>
-  <div class=panel><h3>โพสต์ทันที</h3><p class=mut>เฉพาะแอดมิน และต้องอนุมัติแล้ว</p>${adm?`<button class=btn ${ap?'':'disabled'} onclick="act('publish','โพสต์')">โพสต์ขึ้น Facebook ตอนนี้</button>`:'<p class=mut>ให้แอดมินเป็นผู้กดโพสต์</p>'}</div>
+  <div class=panel><h3>โพสต์ทันที</h3><p class=mut>เฉพาะแอดมิน และต้องอนุมัติแล้ว</p>${adm&&!CF.fb?`<div class=notice style="margin-bottom:12px">ยังไม่ได้เชื่อมเพจ Facebook <button class="btn sec sm" style="margin-left:8px" onclick="sub='fb';go('set')">เชื่อมเพจ</button></div>`:''}${adm?`<button class=btn ${ap&&CF.fb?'':'disabled'} onclick="act('publish','โพสต์')">โพสต์ขึ้น Facebook ตอนนี้</button>`:'<p class=mut>ให้แอดมินเป็นผู้กดโพสต์</p>'}</div>
   <div class=panel><h3>ตั้งเวลาโพสต์</h3><p class=mut>เวลาประเทศไทย (UTC+7) · ระบบเช็กทุก 30 วินาที</p>
   ${sched?`<p>ตั้งไว้: <b>${bkk(sched)}</b></p>`:'<p class=mut>ยังไม่ได้ตั้งเวลา</p>'}
   <div class=row><input type=datetime-local id=sat style="width:auto;margin:0" ${lock?'disabled':''}><button class=btn ${lock?'disabled':''} onclick="setSched()">ตั้งเวลา</button>${sched?`<button class="btn bad" ${lock?'disabled':''} onclick="clrSched()">ยกเลิกเวลา</button>`:''}</div></div></div>`}
@@ -212,19 +227,25 @@ function openPost(n,step){openN=n;const p=curP();stepN=step||defStep(p.status);c
  <footer><button class="btn sec" ${stepN>1?'':'disabled'} onclick="goStep(${stepN-1})">ย้อนกลับ</button><span class=mut>ขั้นตอน ${stepN} จาก 4</span><button class="btn go" ${stepN<4?'':'disabled'} onclick="goStep(${stepN+1})">ถัดไป</button></footer>`;
  $('#ov').classList.add('open');document.body.style.overflow='hidden';$('.stp.on').scrollIntoView({inline:'center',block:'nearest'});if(stepN===2&&SRC==='md')mdLoad()}
 async function setSrc(k){await flush();SRC=k;openPost(openN,2)}
-async function chkOllama(b){const m=$('#ollamaMsg');m.textContent='กำลังตรวจสอบ…';
+async function chkFB(b){const m=$('#fbMsg');b.classList.add('busy');m.className='';m.textContent='กำลังตรวจสอบ…';
+ try{await autoSave();const r=await fetch('/api/facebook/check',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({page_id:S.facebook.page_id||'',token:''})});const d=await r.json().catch(()=>({}));
+  if(r.ok){m.className='msgok';m.textContent='✓ เชื่อมต่อเพจ “'+d.name+'” สำเร็จ'}else{m.className='msgbad';m.textContent='เชื่อมต่อไม่ได้: '+String(d.detail||r.status).replace(/^Facebook failed: /,'')}}
+ catch(e){m.className='msgbad';m.textContent='เชื่อมต่อไม่ได้'}b.classList.remove('busy')}
+async function chkOllama(b){const m=$('#ollamaMsg');b.classList.add('busy');m.textContent='กำลังตรวจสอบ…';
  try{const r=await api('ollama/models?url='+encodeURIComponent(S.text.url||''));const L=r.models||[];
   $('#mdl').innerHTML=L.map(x=>`<option value="${esc(x)}">`).join('');
   m.textContent=L.length?'เชื่อมต่อสำเร็จ พบโมเดล: '+L.join(', '):'เชื่อมต่อได้ แต่ยังไม่มีโมเดลติดตั้ง (รัน ollama pull qwen2.5:7b)'}
- catch(e){m.textContent=''}}
+ catch(e){m.textContent=''}b.classList.remove('busy')}
 function closeSheet(){$('#ov').classList.remove('open');document.body.style.overflow='';openN=0}
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')closeSheet()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+document.addEventListener('paste',e=>{if(!$('#ov').classList.contains('open')||!openN)return;const p=curP();if(!p||p.status==='PUBLISHING'||p.status==='PUBLISHED')return;
+ const it=[...(e.clipboardData?.items||[])].find(x=>x.type.startsWith('image/'));if(!it)return;e.preventDefault();up(it.getAsFile())});
 async function mdLoad(save){if(save)await flush();const r=await fetch('/api/'+pb()+'/md',{credentials:'same-origin'});const t=$('#mdt');if(t)t.value=await r.text()}
 function copyMd(){const t=$('#mdt');t.select();(navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).catch(()=>document.execCommand('copy')).finally(()=>toast('คัดลอกข้อความแล้ว'))}
-async function rewrite(b){await flush();b.disabled=true;b.textContent='กำลังเขียน…';try{await post(pb()+'/rewrite',{hint:$('#hint').value});toast('เขียนข้อความใหม่แล้ว')}catch(e){}view(C.id,openN,1)}
-async function up(f){if(!f)return;await flush();const fd=new FormData();fd.append('file',f);await api(pb()+'/image',{method:'POST',body:fd});toast('อัปโหลดภาพแล้ว');view(C.id,openN,2)}
-async function gen(b){await flush();b.disabled=true;b.textContent='กำลังสร้างภาพ…';try{await post(pb()+'/generate-image?source='+SRC);toast('สร้างภาพแล้ว')}catch(e){}view(C.id,openN,2)}
-async function act(a,l){if(a==='publish'&&!confirm('โพสต์ขึ้น Facebook Page ตอนนี้?'))return;try{await post(pb()+'/'+a);toast(l+'แล้ว')}catch(e){}view(C.id,openN,stepN)}
+async function rewrite(b){await flush();b.disabled=true;b.classList.add('busy');b.textContent='กำลังเขียน…';try{await post(pb()+'/rewrite',{hint:$('#hint').value});toast('เขียนข้อความใหม่แล้ว')}catch(e){}view(C.id,openN,1)}
+async function up(f){if(!f)return;await flush();const fd=new FormData();fd.append('file',f,f.name||'pasted.png');await api(pb()+'/image',{method:'POST',body:fd});toast('เพิ่มภาพแล้ว');view(C.id,openN,2)}
+async function gen(b){await flush();b.disabled=true;b.classList.add('busy');b.textContent='กำลังสร้างภาพ…';try{await post(pb()+'/generate-image?source='+SRC);toast('สร้างภาพแล้ว')}catch(e){}view(C.id,openN,2)}
+async function act(a,l){const bb=document.activeElement;if(bb&&bb.tagName==='BUTTON'){bb.classList.add('busy');bb.disabled=true}if(a==='publish'&&!confirm('โพสต์ขึ้น Facebook Page ตอนนี้?'))return;try{await post(pb()+'/'+a);toast(l+'แล้ว')}catch(e){}view(C.id,openN,stepN)}
 async function setSched(){const v=$('#sat').value;if(!v){toast('เลือกวันและเวลาก่อน');return}try{await post(pb()+'/schedule',{at:v+':00+07:00'});toast('ตั้งเวลาแล้ว')}catch(e){}view(C.id,openN,4)}
 async function clrSched(){try{await post(pb()+'/schedule',{at:null});toast('ยกเลิกเวลาแล้ว')}catch(e){}view(C.id,openN,4)}
 /* ===== ตัวอย่างภาพ ===== */
@@ -244,12 +265,18 @@ async function anaEx(id,b){b.disabled=true;b.textContent='กำลังอ่�
 async function delEx(id){if(confirm('ลบภาพตัวอย่างนี้?')){await api('examples/'+id,{method:'DELETE'});toast('ลบแล้ว');examples()}}
 /* ===== ตั้งค่า ===== */
 async function settings(){S=await api('settings');drawSet()}
-const SUBS=[['text','ข้อความ AI'],['image','สร้างภาพ'],['styles','สไตล์ภาพ'],['know','ความรู้'],['md','เทมเพลตไฟล์ .md'],['users','ผู้ใช้']];
-function set(path,v){const k=path.split('.');let o=S;for(const x of k.slice(0,-1))o=o[x];o[k.at(-1)]=v}
+const SUBS=[['text','ข้อความ AI'],['image','สร้างภาพ'],['styles','สไตล์ภาพ'],['know','ความรู้'],['fb','Facebook'],['md','เทมเพลตไฟล์ .md'],['users','ผู้ใช้']];
+function set(path,v){const k=path.split('.');let o=S;for(const x of k.slice(0,-1))o=o[x];o[k.at(-1)]=v;dirty()}
+let ST0=0;const savest=(c,t)=>{const e=$('#saveSt');if(e){e.className='savest '+c;e.innerHTML=t}};
+function dirty(){clearTimeout(ST0);savest('','กำลังพิมพ์…');ST0=setTimeout(autoSave,900)}
+function chg(){drawSet();dirty()}
+async function autoSave(){clearTimeout(ST0);ST0=0;savest('','กำลังบันทึก…');
+ try{await J('PUT','settings',S);for(const k of ['image','image_local','facebook'])if(S[k]&&S[k].key){S[k].key=null;S[k].key_set=true}CF=await api('config');savest('ok','<b>✓</b> บันทึกแล้ว')}
+ catch(e){savest('bad','บันทึกไม่ได้ ตรวจค่าที่กรอก')}}
 const bind=(path,v)=>`value="${esc(v)}" oninput="set('${path}',this.value)"`;
 const area=(path,v,r=4)=>`<textarea rows=${r} oninput="set('${path}',this.value)">${esc(v)}</textarea>`;
 const rid=()=>Math.random().toString(36).slice(2,9);
-function drawSet(){const sv=`<div style="margin-top:16px"><button class=btn onclick="saveSet()">บันทึกการตั้งค่า</button></div>`;let h='';
+function drawSet(){const sv=`<div class=row style="margin-top:16px"><button class=btn onclick="saveSet()">บันทึกตอนนี้</button><span id=saveSt class=savest>บันทึกอัตโนมัติเมื่อแก้ไข</span></div>`;let h='';
  if(sub==='text')h=`<h2>ข้อความ AI</h2><p class=mut>โมเดลที่เขียนโพสต์ และอ่านสไตล์จากภาพตัวอย่าง (Ollama)</p>${CF.relay?`<div class=notice style="margin-bottom:14px">เครื่อง AI (worker): <b>เชื่อมต่ออยู่ — ที่อยู่ด้านล่างคือที่อยู่ที่ worker มองเห็น เช่น http://127.0.0.1:11434</b></div>`:''}<label>Ollama URL</label><input ${bind('text.url',S.text.url)}>
   <div class=row style="margin:10px 0 4px"><button class="btn sec" onclick="chkOllama(this)">ตรวจสอบการเชื่อมต่อและดึงรายชื่อโมเดล</button><span id=ollamaMsg class=mut></span></div><datalist id=mdl></datalist>
   <div class=g2><div><label>โมเดลเขียนโพสต์ (เว้นว่าง = ใช้โมเดลแรกที่ติดตั้งไว้)</label><input list=mdl ${bind('text.model',S.text.model)} placeholder="qwen2.5:7b"></div><div><label>โมเดลอ่านภาพ (ไม่บังคับ)</label><input list=mdl ${bind('text.vision_model',S.text.vision_model)} placeholder="llava"></div></div>
@@ -257,15 +284,19 @@ function drawSet(){const sv=`<div style="margin-top:16px"><button class=btn oncl
  if(sub==='image'){const blk=(k,t,d,ph)=>`<div class=panel><h3>${t}</h3><p class=mut>${d}</p><div class=g2><div><label>Base URL</label><input ${bind(k+'.base_url',S[k].base_url)} placeholder="${ph}"></div><div><label>โมเดล</label><input ${bind(k+'.model',S[k].model)}></div>
   <div><label>API key${S[k].key_set?' (ตั้งไว้แล้ว เว้นว่างเพื่อใช้ค่าเดิม)':''}</label><input type=password autocomplete=off oninput="set('${k}.key',this.value)"></div><div><label>ขนาดภาพเริ่มต้น</label><input ${bind(k+'.size',S[k].size)}></div></div></div>`;
   h=`<h2>สร้างภาพ</h2><p class=mut>ตั้งได้ 2 แหล่ง ทั้งคู่ใช้ API แบบ OpenAI: เรียก {Base URL}/images/generations แล้วเลือกใช้ตอนสร้างภาพในขั้นตอนที่ 2</p>`+blk('image','API ภายนอก','เช่น OpenAI หรือบริการสร้างภาพที่รองรับรูปแบบเดียวกัน','https://api.openai.com/v1')+blk('image_local','AI ในเครื่อง','เซิร์ฟเวอร์สร้างภาพในเครือข่ายของคุณ (เช่น ComfyUI หรือ Stable Diffusion ที่เปิด API แบบ OpenAI)','http://192.168.1.50:8080/v1')+sv}
+ if(sub==='fb')h=`<h2>เชื่อม Facebook Page</h2><p class=mut>ใส่รหัสเพจและ Page access token แล้วกดทดสอบ ระบบจะโพสต์ขึ้นเพจนี้ ค่าถูกบันทึกอัตโนมัติ</p>
+  <div class=g2><div><label>Page ID (ตัวเลข)</label><input inputmode=numeric ${bind('facebook.page_id',S.facebook.page_id)}></div><div><label>Page access token${S.facebook.key_set?' (ตั้งไว้แล้ว เว้นว่างเพื่อใช้ค่าเดิม)':''}</label><input type=password autocomplete=off oninput="set('facebook.key',this.value)"></div></div>
+  <div class=row style="margin:14px 0 4px"><button class="btn sec" onclick="chkFB(this)">ทดสอบการเชื่อมต่อ</button><span id=fbMsg class=mut></span></div>
+  <details class=panel style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">วิธีหา Page ID และ token</summary><ol class=mut style="line-height:1.8"><li>เปิด developers.facebook.com แล้วสร้างแอป (ประเภท Business) หรือใช้แอปที่มีอยู่</li><li>ไปที่ Tools &gt; Graph API Explorer เลือกแอปของคุณ แล้วกด Get Page Access Token</li><li>เลือกสิทธิ์ pages_show_list, pages_read_engagement, pages_manage_posts แล้วเลือกเพจที่ต้องการ</li><li>คัดลอก token ที่ได้มาใส่ช่องด้านบน (token แบบสั้นหมดอายุเร็ว ควรแปลงเป็นแบบอายุยาวในเครื่องมือของ Meta)</li><li>Page ID ดูได้ที่ผลลัพธ์ของ Graph API Explorer (ช่อง id ของเพจ) หรือหน้าเกี่ยวกับของเพจ</li></ol><p class=mut>ชื่อเมนูอาจต่างไปตามเวอร์ชันของ Meta</p></details>${sv}`;
  if(sub==='styles')h=`<h2>สไตล์ภาพ</h2><p class=mut>ข้อความที่ต่อท้าย prompt ทุกภาพ พร้อม negative prompt และขนาด เลือกได้ตอนสร้างแคมเปญ</p>${S.styles.map((x,i)=>`<div class=panel><div class=g2><div><label>ชื่อสไตล์</label><input ${bind(`styles.${i}.name`,x.name)}></div><div><label>ขนาด</label><input ${bind(`styles.${i}.size`,x.size)}></div></div>
-  <label>ต่อท้าย prompt</label>${area(`styles.${i}.suffix`,x.suffix,3)}<label>Negative prompt</label><input ${bind(`styles.${i}.negative`,x.negative)}><div style="margin-top:12px"><button class="btn bad sm" onclick="S.styles.splice(${i},1);drawSet()">ลบสไตล์นี้</button></div></div>`).join('')||'<div class=empty-state>ยังไม่มีสไตล์</div>'}
-  <div class=row style="margin-top:12px"><button class="btn sec" onclick="S.styles.push({id:'s'+rid(),name:'สไตล์ใหม่',suffix:'',negative:'',size:'1024x1024'});drawSet()">เพิ่มสไตล์</button><button class=btn onclick="saveSet()">บันทึกการตั้งค่า</button></div>`;
+  <label>ต่อท้าย prompt</label>${area(`styles.${i}.suffix`,x.suffix,3)}<label>Negative prompt</label><input ${bind(`styles.${i}.negative`,x.negative)}><div style="margin-top:12px"><button class="btn bad sm" onclick="S.styles.splice(${i},1);chg()">ลบสไตล์นี้</button></div></div>`).join('')||'<div class=empty-state>ยังไม่มีสไตล์</div>'}
+  <div class=row style="margin-top:12px"><button class="btn sec" onclick="S.styles.push({id:'s'+rid(),name:'สไตล์ใหม่',suffix:'',negative:'',size:'1024x1024'});chg()">เพิ่มสไตล์</button><button class=btn onclick="saveSet()">บันทึกการตั้งค่า</button></div>`;
  if(sub==='know')h=`<h2>ความรู้</h2><p class=mut>ข้อมูลแบรนด์ สินค้า และน้ำเสียงที่ AI ต้องรู้ก่อนเขียน ส่งให้โมเดลเฉพาะรายการที่เปิดใช้</p>${S.knowledge.map((x,i)=>`<div class=panel><label style="margin-top:0">หัวข้อ</label><input ${bind(`knowledge.${i}.title`,x.title)}><label>เนื้อหา</label>${area(`knowledge.${i}.body`,x.body,5)}
-  <label style="display:flex;align-items:center"><input type=checkbox ${x.on?'checked':''} onchange="set('knowledge.${i}.on',this.checked)">เปิดใช้กับ AI</label><div style="margin-top:8px"><button class="btn bad sm" onclick="S.knowledge.splice(${i},1);drawSet()">ลบ</button></div></div>`).join('')||'<div class=empty-state>ยังไม่มีความรู้</div>'}
-  <div class=row style="margin-top:12px"><button class="btn sec" onclick="S.knowledge.push({id:'k'+rid(),title:'ความรู้ใหม่',body:'',on:true});drawSet()">เพิ่มความรู้</button><button class=btn onclick="saveSet()">บันทึกการตั้งค่า</button></div>`;
+  <label style="display:flex;align-items:center"><input type=checkbox ${x.on?'checked':''} onchange="set('knowledge.${i}.on',this.checked)">เปิดใช้กับ AI</label><div style="margin-top:8px"><button class="btn bad sm" onclick="S.knowledge.splice(${i},1);chg()">ลบ</button></div></div>`).join('')||'<div class=empty-state>ยังไม่มีความรู้</div>'}
+  <div class=row style="margin-top:12px"><button class="btn sec" onclick="S.knowledge.push({id:'k'+rid(),title:'ความรู้ใหม่',body:'',on:true});chg()">เพิ่มความรู้</button><button class=btn onclick="saveSet()">บันทึกการตั้งค่า</button></div>`;
  if(sub==='md')h=`<h2>เทมเพลตไฟล์ .md</h2><p class=mut>ตัวแปรที่ใช้ได้: {campaign_id} {post_id} {topic} {objective} {audience} {style} {references} {image_prompt} {size} {negative} {caption} {hashtags} {status}</p>${area('md_template',S.md_template,18)}${sv}`;
  if(sub==='users')h=`<h2>ผู้ใช้</h2><p class=mut>ผู้ใช้ทั่วไปสร้างแคมเปญและส่งอนุมัติได้ แต่อนุมัติหรือโพสต์เองไม่ได้</p><div class=g2><div><label>ชื่อผู้ใช้</label><input id=nu></div><div><label>รหัสผ่าน (อย่างน้อย 10 ตัว)</label><input id=np type=password autocomplete=new-password></div></div><div style="margin-top:16px"><button class=btn onclick="addUser()">เพิ่มผู้ใช้</button></div>`;
- app.innerHTML=`<h1>ตั้งค่า</h1><p class=lead>ปรับโมเดล API สไตล์ ความรู้ และเทมเพลตของระบบ</p><div class=setgrid><div class=subnav>${SUBS.map(([k,l])=>`<button class="${sub===k?'on':''}" onclick="sub='${k}';drawSet()">${l}</button>`).join('')}</div><div class=form>${h}</div></div>`}
+ app.innerHTML=`<h1>ตั้งค่า</h1><p class=lead>ปรับโมเดล API สไตล์ ความรู้ และเทมเพลตของระบบ</p><div class=setgrid><div class=subnav>${SUBS.map(([k,l])=>`<button class="${sub===k?'on':''}" onclick="sub='${k}';chg()">${l}</button>`).join('')}</div><div class=form>${h}</div></div>`}
 const LOCALH=['127.0.0.1','localhost'],okJob=u=>{try{const x=new URL(u);return LOCALH.includes(x.hostname)&&/\/(api\/chat|images\/generations)$/.test(x.pathname)}catch(e){return false}};
 let BR=0;const nap=ms=>new Promise(r=>setTimeout(r,ms));
 /* Browser bridge: this tab runs the AI calls against Ollama on this PC (localhost) for the server. Only while the page is open. */
@@ -285,7 +316,7 @@ async function connectAI(){const u=$('#aiurl').value.trim().replace(/\/+$/,''),m
  try{const r=await api('ollama/models?url='+encodeURIComponent(u));const s=await api('settings');s.text.url=u;await J('PUT','settings',s);
   m.textContent=r.models.length?'เชื่อมต่อแล้ว โมเดลที่มี: '+r.models.join(', '):'เชื่อมต่อได้ แต่ยังไม่มีโมเดลติดตั้ง (รัน ollama pull qwen2.5:7b)'}
  catch(e){m.textContent='เชื่อมต่อไม่ได้ ตรวจลิงก์อีกครั้ง'}}
-async function saveSet(){await J('PUT','settings',S);CF=await api('config');S=await api('settings');drawSet();toast('บันทึกการตั้งค่าแล้ว')}
+async function saveSet(){await autoSave();S=await api('settings');drawSet();savest('ok','<b>✓</b> บันทึกแล้ว')}
 async function addUser(){await post('users',{username:$('#nu').value,password:$('#np').value});toast('เพิ่มผู้ใช้แล้ว');$('#nu').value=$('#np').value=''}
 start().catch(()=>{})
 </script></body></html>

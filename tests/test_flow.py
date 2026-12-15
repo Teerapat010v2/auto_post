@@ -178,3 +178,29 @@ def test_relay_open_to_admin_session_only(env):
     r = a.get("/api/relay/next")                                              # admin tab takes the job
     assert r.status_code == 200 and r.json()["id"] == "j1"
     assert a.post("/api/relay/result/j1", json={"status": 200, "text": "x"}).json() == {"ok": False}   # nobody waiting
+
+
+def test_facebook_link_from_settings(env, monkeypatch):
+    app, calls = env
+    import httpx
+    from app import facebook
+    a, u = client(app, "boss", "bosspassword1"), client(app, "staff", "staffpassword1")
+    assert a.put("/api/settings", json={"facebook": {"page_id": "12345", "key": "TOK-SECRET"}}).status_code == 200
+    s = a.get("/api/settings").text
+    assert "TOK-SECRET" not in s and '"key_set":true' in s.replace(" ", "")       # token never returns to the browser
+    assert "TOK-SECRET" not in u.get("/api/config").text and u.get("/api/config").json()["fb"] is True
+    assert a.put("/api/settings", json={"facebook": {"page_id": "12345", "key": ""}}).status_code == 200   # blank keeps token
+    assert a.put("/api/settings", json={"facebook": {"page_id": "abc", "key": ""}}).status_code == 422     # ids are digits
+    seen = {}
+    class R:
+        def __init__(s, code, j): s.status_code, s._j = code, j
+        def json(s): return s._j
+    def fake_get(url, params=None, timeout=0):
+        seen.update(params)
+        return R(200, {"name": "Tea Shop"}) if params["access_token"] == "TOK-SECRET" else R(400, {"error": {"message": f"bad token {params['access_token']}"}})
+    monkeypatch.setattr(httpx, "get", fake_get)
+    assert a.post("/api/facebook/check", json={}).json() == {"name": "Tea Shop"}          # saved creds
+    r = a.post("/api/facebook/check", json={"page_id": "99", "token": "WRONG"})
+    assert r.status_code == 502 and "WRONG" not in r.text                                 # token scrubbed from the error
+    assert u.post("/api/facebook/check", json={}).status_code == 403
+    assert facebook.creds() == ("12345", "TOK-SECRET")

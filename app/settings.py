@@ -27,12 +27,17 @@ class ImageAI(BaseModel):
     key: str | None = None      # None/"" on save = keep the stored key
     size: str = Field("1024x1024", pattern=r"^\d{3,4}x\d{3,4}$")
 
+class FB(BaseModel):
+    page_id: str = Field("", max_length=64, pattern=r"^\d*$")
+    key: str | None = None      # Page access token; same keep-if-blank rule as the image keys
+
 class Settings(BaseModel):
     text: TextAI = TextAI()
     image: ImageAI = ImageAI()            # external API
     image_local: ImageAI = ImageAI()      # image server on this network (same wire format)
     styles: list[Style] = Field(default_factory=list, max_length=50)
     knowledge: list[Knowledge] = Field(default_factory=list, max_length=100)
+    facebook: FB = FB()
     md_template: str = Field("", max_length=8000)
 
 DEFAULT_SYSTEM = ("You are a Thai content marketer for a Facebook Page. Write captions in Thai. "
@@ -87,7 +92,7 @@ images/{post_id}.png
 {status}
 """
 
-IMG = ("image", "image_local")
+IMG = ("image", "image_local", "facebook")   # groups holding a secret `key`
 
 def load(c, with_key=False) -> dict:
     row = c.execute("SELECT value FROM settings WHERE key='all'").fetchone()

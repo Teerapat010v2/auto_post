@@ -424,6 +424,25 @@ def relay_result(jid: str, b: RelayRes, request: Request):
     relay_auth(request)
     return {"ok": relay.finish(jid, b.status, b.text)}
 
+class FBCheck(BaseModel):
+    page_id: str = ""
+    token: str = ""     # blank = use the saved token
+
+@app.post("/api/facebook/check")
+def facebook_check(b: FBCheck, a=Depends(admin)):
+    try:
+        if b.page_id.strip() and b.token.strip():
+            page, token = b.page_id.strip(), b.token.strip()
+        else:
+            saved = cfg.load(db.conn(), with_key=True)["facebook"]
+            page = b.page_id.strip() or saved["page_id"] or os.environ.get("FB_PAGE_ID", "")
+            token = b.token.strip() or saved["key"] or os.environ.get("FB_PAGE_TOKEN", "")
+        if not (page and token):
+            raise RuntimeError("enter the Page ID and token first")
+        return {"name": facebook.check(page, token)}
+    except Exception as e:
+        raise HTTPException(502, f"Facebook failed: {e}")
+
 @app.get("/api/ollama/models")
 def ollama_models(url: str = "", a=Depends(admin)):
     base = (url or cfg.load(db.conn())["text"]["url"]).rstrip("/")
@@ -441,7 +460,7 @@ def config(u=Depends(me)):
     return {"role": u["role"], "username": u["username"], "styles": [{"id": x["id"], "name": x["name"]} for x in conf["styles"]],
             "image_ready": {k: bool(conf[n]["base_url"] and conf[n]["model"]) for k, n in (("api", "image"), ("local", "image_local"))},
             "image_model": {"api": conf["image"]["model"], "local": conf["image_local"]["model"]},
-            "relay": relay.connected()}
+            "relay": relay.connected(), "fb": bool((conf["facebook"]["page_id"] and conf["facebook"]["key_set"]) or (os.environ.get("FB_PAGE_ID") and os.environ.get("FB_PAGE_TOKEN")))}
 
 @app.get("/api/settings")
 def get_settings(a=Depends(admin)):
