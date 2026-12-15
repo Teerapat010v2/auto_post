@@ -369,3 +369,28 @@ def test_scene_prompt_has_no_text_and_config_exposes_poster_style(env, monkeypat
     t = a.get(f"/api/campaigns/{cid}/posts/1/md?only=scene").text
     assert t.startswith("factory scene") and "no text" in t and "หัวข้อ" not in t and "POSTER LAYOUT" not in t
     assert a.get("/api/config").json()["poster_cfg"] == {"brand": "B", "colors": "#F26B21 #0B2A5B", "footer": "โทร 1"}
+
+
+def test_assets_and_visual_note_reach_prompts(env, monkeypatch):
+    app, _ = env
+    from app import gemma
+    a, u = client(app, "boss", "bosspassword1"), client(app, "staff", "staffpassword1")
+    up = lambda n, k, d: a.post("/api/assets", files={"file": ("x.png", png())}, data={"name": n, "kind": k, "description": d}).json()["id"]
+    logo, man, shirt = up("BRANDMARK", "logo", ""), up("ช่างสมชาย", "person", "Thai man, 30s, short black hair"), up("เสื้อโปโล", "outfit", "navy polo shirt with GURUIT logo on the chest")
+    assert u.post("/api/assets", files={"file": ("x.png", png())}).status_code == 403          # only admin manages them
+    assert a.post("/api/assets", files={"file": ("x.png", png())}, data={"kind": "weird"}).status_code == 400
+    assert [x["name"] for x in u.get("/api/assets").json()] == ["BRANDMARK", "ช่างสมชาย", "เสื้อโปโล"] and u.get(f"/api/assets/{man}/image").status_code == 200
+    seen = {}
+    monkeypatch.setattr(gemma, "generate_posts", lambda t, o, au, n, tc, know, style, poster=False: seen.update(know=know) or [
+        dict(topic="t", image_prompt="factory scene", caption="c", hashtags="#a") for _ in range(n)])
+    cid = u.post("/api/campaigns", json={"title": "T", "posts": 1, "note": "bright, friendly, daytime", "assets": [logo, man, shirt, 999]}).json()["id"]
+    assert "bright, friendly, daytime" in seen["know"] and "navy polo shirt" in seen["know"]
+    camp = u.get(f"/api/campaigns/{cid}").json()
+    assert camp["note"] == "bright, friendly, daytime" and camp["asset_ids"] == f"{logo},{man},{shirt}"     # unknown id 999 dropped
+    base = f"/api/campaigns/{cid}/posts/1"
+    for url in (base + "/md?only=prompt", base + "/md?only=scene", base + "/md"):
+        t = u.get(url).text
+        assert "bright, friendly, daytime" in t and "short black hair" in t and "navy polo shirt" in t, url
+        assert "BRANDMARK" not in t, url                       # the logo is drawn by the page, never described to the image AI
+    a.delete(f"/api/assets/{man}")
+    assert "short black hair" not in u.get(base + "/md?only=scene").text and u.get(f"/api/assets/{man}/image").status_code == 404

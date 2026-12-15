@@ -111,6 +111,8 @@ class NewCampaign(BaseModel):
     audience: str = ""
     posts: int = 7
     style_id: str = ""
+    note: str = Field("", max_length=500)       # what the images should look like, in a sentence
+    assets: list[int] = Field([], max_length=12)
 
 def own_campaign(c, cid, u):
     row = c.execute("SELECT * FROM campaigns WHERE id=?", (cid,)).fetchone()
@@ -129,14 +131,28 @@ def post_md(c, camp, p):
     conf = cfg.load(c)
     st = style_of(conf, camp) or {"name": "", "suffix": "", "negative": "", "size": conf["image"]["size"]}
     return cfg.render_md(conf["md_template"], campaign_id=camp["id"], post_id=f"POST-{p['n']:02d}", objective=camp["objective"],
-                         audience=camp["audience"], style=st["name"], image_prompt=full_prompt(p, st, conf["poster"]), size=st["size"], references=refs_text(c, camp["style_id"]),
+                         audience=camp["audience"], style=st["name"], image_prompt=full_prompt(p, st, conf["poster"], extra_of(c, camp)), size=st["size"], references=refs_text(c, camp["style_id"]),
                          negative=st["negative"], caption=p["caption"], hashtags=p["hashtags"], status=p["status"], topic=p["topic"])
 
 SCENE_RULES = (". Square 1:1 photo. Absolutely no text, letters, numbers, logos, signs or watermarks anywhere in the image. "
                "Keep the main subjects in the middle band; leave the top third and the bottom quarter calm and uncluttered (space for overlay text).")
 
-def full_prompt(p, st, poster=None):
+KINDS = {"logo": "Logo", "person": "Person", "outfit": "Outfit", "other": "Item"}
+
+def visual_text(note, assets):
+    out = [f"Client's visual direction: {note.strip()}"] if note.strip() else []
+    out += [f"{KINDS.get(a['kind'], 'Item')} to show: {a['name']}" + (f" - {a['description']}" if a["description"] else "") for a in assets]
+    return "\n".join(out)
+
+def extra_of(c, camp):
+    ids = [int(x) for x in (camp["asset_ids"] or "").split(",") if x]
+    rows = [r for i in ids if (r := c.execute("SELECT * FROM assets WHERE id=?", (i,)).fetchone())]
+    return visual_text(camp["note"] or "", [r for r in rows if r["kind"] != "logo"])   # a logo is drawn by the page, not by the image AI
+
+def full_prompt(p, st, poster=None, extra=""):
     base = f"{p['image_prompt']}. {st['suffix']}".strip(". ") if st and st["suffix"] else p["image_prompt"]
+    if extra:
+        base += ". " + extra.replace("\n", ". ")
     if not (poster and poster["on"]):
         return base
     q = lambda s: '"' + s.replace('"', "'") + '"'
@@ -170,6 +186,9 @@ def new_campaign(b: NewCampaign, u=Depends(me)):
     know = "\n\n".join(f"## {k['title']}\n{k['body']}" for k in conf["knowledge"] if k["on"])
     refs = refs_text(c, b.style_id)
     know = know + ("\n\n## Visual style references (from example images)\n" + refs if refs else "")
+    picked = [r for i in b.assets if (r := c.execute("SELECT * FROM assets WHERE id=?", (i,)).fetchone())]
+    vis = visual_text(b.note, picked)
+    know = know + ("\n\n## Visual requirements (every image_prompt must follow them)\n" + vis if vis else "")
     try:
         items = gemma.generate_posts(b.title, b.objective, b.audience, b.posts, conf["text"], know,
                                      f"{st['name']}: {st['suffix']}" if st else "", conf["poster"]["on"])
@@ -178,8 +197,8 @@ def new_campaign(b: NewCampaign, u=Depends(me)):
     year = time.strftime("%Y")
     n = max([int(r[0][-4:]) for r in c.execute("SELECT id FROM campaigns WHERE id LIKE ?", (f"CAM-{year}-%",))] + [0]) + 1   # not COUNT: deleting a campaign must not recycle a live id
     cid = f"CAM-{year}-{n:04d}"
-    c.execute("INSERT INTO campaigns(id,title,objective,audience,style_id,owner_id) VALUES(?,?,?,?,?,?)",
-              (cid, b.title, b.objective, b.audience, st["id"] if st else "", u["id"]))
+    c.execute("INSERT INTO campaigns(id,title,objective,audience,style_id,owner_id,note,asset_ids) VALUES(?,?,?,?,?,?,?,?)",
+              (cid, b.title, b.objective, b.audience, st["id"] if st else "", u["id"], b.note.strip(), ",".join(str(r["id"]) for r in picked)))
     for i, p in enumerate(items, 1):
         c.execute("INSERT INTO posts(campaign_id,n,topic,image_prompt,caption,hashtags,headline,subline,points,offer,status) VALUES(?,?,?,?,?,?,?,?,?,?,'WAITING_FOR_IMAGE')",
                   (cid, i, p["topic"], p["image_prompt"], p["caption"], p["hashtags"], *(p.get(k, "") for k in ("headline", "subline", "points", "offer"))))
@@ -248,8 +267,8 @@ def download_md(cid: str, n: int, only: str = "", u=Depends(me)):
     if only in ("prompt", "scene"):      # just the text to paste into another image AI
         conf = cfg.load(c)
         if only == "scene":   # picture only: the web page prints the Thai text itself, so no AI misspells it
-            return PlainTextResponse(full_prompt(p, style_of(conf, camp)) + SCENE_RULES)
-        return PlainTextResponse(full_prompt(p, style_of(conf, camp), conf["poster"]))
+            return PlainTextResponse(full_prompt(p, style_of(conf, camp), None, extra_of(c, camp)) + SCENE_RULES)
+        return PlainTextResponse(full_prompt(p, style_of(conf, camp), conf["poster"], extra_of(c, camp)))
     return PlainTextResponse(post_md(c, camp, p), headers={"Content-Disposition": f'attachment; filename="{cid}-POST-{n:02d}.md"'})
 
 @app.get("/api/campaigns/{cid}/posts/{n}/image")
@@ -330,7 +349,7 @@ def generate_image(cid: str, n: int, source: str = "api", u=Depends(me)):
     st = style_of(conf, camp)
     ic = conf["image" if source == "api" else "image_local"]
     try:
-        data = imagegen.generate(ic, full_prompt(p, st, conf["poster"]), st["size"] if st else ic["size"])
+        data = imagegen.generate(ic, full_prompt(p, st, conf["poster"], extra_of(c, camp)), st["size"] if st else ic["size"])
     except Exception as e:
         raise HTTPException(502, f"image AI failed: {e}")
     store_image(c, cid, n, p, data, u)
@@ -544,7 +563,7 @@ def config(u=Depends(me)):
     return {"role": u["role"], "username": u["username"], "styles": [{"id": x["id"], "name": x["name"]} for x in conf["styles"]],
             "image_ready": {k: bool(conf[n]["base_url"] and conf[n]["model"]) for k, n in (("api", "image"), ("local", "image_local"))},
             "image_model": {"api": conf["image"]["model"], "local": conf["image_local"]["model"]},
-            "poster": conf["poster"]["on"], "poster_cfg": {k: conf["poster"][k] for k in ("brand", "colors", "footer")}, "relay": relay.connected(), "fb": bool((conf["facebook"]["page_id"] and conf["facebook"]["key_set"]) or (os.environ.get("FB_PAGE_ID") and os.environ.get("FB_PAGE_TOKEN")))}
+            "assets": asset_list(db.conn()), "poster": conf["poster"]["on"], "poster_cfg": {k: conf["poster"][k] for k in ("brand", "colors", "footer")}, "relay": relay.connected(), "fb": bool((conf["facebook"]["page_id"] and conf["facebook"]["key_set"]) or (os.environ.get("FB_PAGE_ID") and os.environ.get("FB_PAGE_TOKEN")))}
 
 @app.get("/api/settings")
 def get_settings(a=Depends(admin)):
@@ -564,6 +583,71 @@ def ex_row(c, eid):
     if not r:
         raise HTTPException(404)
     return r
+
+def asset_row(c, aid):
+    r = c.execute("SELECT * FROM assets WHERE id=?", (aid,)).fetchone()
+    if not r:
+        raise HTTPException(404)
+    return r
+
+def asset_list(c):
+    return [{"id": r["id"], "name": r["name"], "kind": r["kind"], "description": r["description"]} for r in c.execute("SELECT * FROM assets ORDER BY id")]
+
+@app.get("/api/assets")
+def list_assets(u=Depends(me)):
+    return asset_list(db.conn())
+
+@app.post("/api/assets")
+async def add_asset(file: UploadFile = File(...), name: str = Form(""), kind: str = Form("other"), description: str = Form(""), a=Depends(admin)):
+    data = await file.read(MAX_IMG + 1)
+    if len(data) > MAX_IMG:
+        raise HTTPException(413, "image too large")
+    try:
+        img = Image.open(io.BytesIO(data)); img.verify()
+    except Exception:
+        raise HTTPException(400, "not an image")
+    ext = FORMATS.get(img.format)
+    if not ext:
+        raise HTTPException(400, "PNG/JPG/WEBP only")
+    if kind not in KINDS:
+        raise HTTPException(400, "kind must be logo, person, outfit or other")
+    c = db.conn()
+    d = db.DATA / "assets"; d.mkdir(parents=True, exist_ok=True)
+    cur = c.execute("INSERT INTO assets(name,kind,description,path) VALUES(?,?,?,'')", (name.strip()[:80] or KINDS[kind], kind, description.strip()[:600]))
+    path = d / f"{cur.lastrowid}.{ext}"
+    path.write_bytes(data)
+    c.execute("UPDATE assets SET path=? WHERE id=?", (str(path), cur.lastrowid))
+    db.audit(c, a["id"], "asset_add", str(cur.lastrowid))
+    c.commit()
+    return {"id": cur.lastrowid}
+
+class AssetEdit(BaseModel):
+    name: str | None = Field(None, max_length=80)
+    kind: str | None = None
+    description: str | None = Field(None, max_length=600)
+
+@app.patch("/api/assets/{aid}")
+def edit_asset(aid: int, b: AssetEdit, a=Depends(admin)):
+    c = db.conn(); asset_row(c, aid)
+    if b.kind is not None and b.kind not in KINDS:
+        raise HTTPException(400, "bad kind")
+    for col in ("name", "kind", "description"):
+        v = getattr(b, col)
+        if v is not None:
+            c.execute(f"UPDATE assets SET {col}=? WHERE id=?", (v.strip(), aid))
+    c.commit()
+    return {}
+
+@app.delete("/api/assets/{aid}")
+def del_asset(aid: int, a=Depends(admin)):
+    c = db.conn(); r = asset_row(c, aid)
+    Path(r["path"]).unlink(missing_ok=True)
+    c.execute("DELETE FROM assets WHERE id=?", (aid,)); c.commit()   # campaigns keep a dead id, which extra_of skips
+    return {}
+
+@app.get("/api/assets/{aid}/image")
+def asset_image(aid: int, u=Depends(me)):
+    return FileResponse(asset_row(db.conn(), aid)["path"])
 
 @app.get("/api/examples")
 def list_examples(a=Depends(admin)):

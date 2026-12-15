@@ -186,12 +186,13 @@ async function list(){C=null;app.classList.add('loading');const [cs,S0]=await Pr
  ${S0?`<div class=panel><h3>AI ที่ใช้เขียนโพสต์</h3><div class=row><input id=aiurl value="${esc(S0.text.url)}" style="flex:1;margin:0;min-width:220px" placeholder="เช่น http://127.0.0.1:11434 หรือลิงก์ที่ได้จาก tunnel"><button class=btn onclick="connectAI()">เชื่อมต่อ</button></div><p id=aimsg class=mut style="margin:8px 0 0">วางลิงก์ AI ของคุณแล้วกดเชื่อมต่อ ระบบจะตรวจและจำไว้ให้</p></div>`:''}
  <details class=panel ${cs.length?'':'open'}><summary style="cursor:pointer;font-weight:600;min-height:32px">สร้างแคมเปญใหม่</summary>
  <div class=g2><div><label>ชื่อแคมเปญ</label><input id=t><label>เป้าหมาย</label><input id=o></div>
- <div><label>กลุ่มเป้าหมาย</label><input id=a><div class=g2><div><label>จำนวนโพสต์</label><input id=n type=number value=7 min=1 max=31></div>
+ <div><label>กลุ่มเป้าหมาย</label><input id=a><label>อยากได้ภาพแบบไหน (สั้น ๆ)</label><input id=vn placeholder="เช่น สว่างสดใส ช่างยิ้มแย้ม ถ่ายในโรงงานตอนกลางวัน"><div class=g2><div><label>จำนวนโพสต์</label><input id=n type=number value=7 min=1 max=31></div>
  <div><label>สไตล์ภาพ</label><select id=st><option value="">ไม่กำหนด</option>${CF.styles.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></div></div></div></div>
+ ${(CF.assets||[]).length?`<label>ใส่ในภาพ (เลือกได้หลายอัน)</label><div class=row style="flex-wrap:wrap;gap:10px">${CF.assets.map(a=>`<label style="display:flex;align-items:center;gap:8px;border:1px solid #d9dde3;border-radius:10px;padding:6px 10px;margin:0;cursor:pointer"><input type=checkbox class=asel value=${a.id} style="width:auto;margin:0"><img src="/api/assets/${a.id}/image" alt="" style="width:36px;height:36px;object-fit:cover;border-radius:6px"><span>${esc(a.name)} <span class=mut>${KIND[a.kind]||''}</span></span></label>`).join('')}</div>`:''}
  <div class=row style="margin-top:16px"><button class=btn id=mkb onclick="mk()">สร้างแคมเปญด้วย AI</button><span class=mut>ใช้เวลาตั้งแต่ไม่กี่วินาทีถึงหลายนาที ตามโมเดล</span></div></details>
  <div class=panel><h2>แคมเปญทั้งหมด</h2><p class=mut>${cs.length} รายการ</p>${cs.length?cs.map(c=>`<div class=crow><b>${esc(c.id)}</b><div>${esc(c.title)}</div><div>${pipe(c.counts)}${legend(c.counts)}</div><button class="btn sec sm" onclick="view('${esc(c.id)}')">เปิด</button></div>`).join(''):'<div class=empty-state>ยังไม่มีแคมเปญ กรอกฟอร์มด้านบนเพื่อสร้างแคมเปญแรก</div>'}</div>`}
 async function mk(){const b=$('#mkb');b.disabled=true;b.textContent='กำลังสร้าง…';
- try{const id=(await post('campaigns',{title:$('#t').value,objective:$('#o').value,audience:$('#a').value,posts:+$('#n').value,style_id:$('#st').value},'AI กำลังเขียนโพสต์ทั้งชุด…')).id;toast('สร้างแคมเปญแล้ว');view(id)}catch(e){b.disabled=false;b.textContent='สร้างแคมเปญด้วย AI'}}
+ try{const id=(await post('campaigns',{title:$('#t').value,objective:$('#o').value,audience:$('#a').value,posts:+$('#n').value,style_id:$('#st').value,note:$('#vn').value,assets:[...document.querySelectorAll('.asel:checked')].map(x=>+x.value)},'AI กำลังเขียนโพสต์ทั้งชุด…')).id;toast('สร้างแคมเปญแล้ว');view(id)}catch(e){b.disabled=false;b.textContent='สร้างแคมเปญด้วย AI'}}
 async function view(id,keep,step){if(!keep)app.classList.add('loading');const y=scrollY;C=await api('campaigns/'+id);const cnt={};C.posts.forEach(p=>cnt[p.status]=(cnt[p.status]||0)+1);
  app.innerHTML=`<button class=back onclick="list()">← แคมเปญทั้งหมด</button><h1>${esc(C.title)}</h1>
  <p class=lead>${esc(C.id)}${C.objective?' · เป้าหมาย: '+esc(C.objective):''}${C.audience?' · กลุ่มเป้าหมาย: '+esc(C.audience):''}</p>
@@ -236,6 +237,7 @@ function openPost(n,step){const sc=$('#pn .bd')?.scrollTop||0,same=lastN===n&&la
   body=`<div class=two><div>${has?`<img class=pv src="/api/${b}/image?v=${p.version}" alt="">`:'<div class=ph>ยังไม่มีภาพ<br>เลือกวิธีสร้างภาพทางขวา</div>'}</div>
   <div><div class=seg>${src.map(([k,l])=>`<button class="${SRC===k?'on':''}" onclick="setSrc('${k}')">${l}</button>`).join('')}</div>
   <label>Prompt ภาพ</label><textarea id=fp rows=4 ${lock?'disabled':''}>${esc(p.image_prompt)}</textarea><div style="margin-top:12px">${info}</div>
+  ${campAssets().filter(a=>a.kind!=='logo').length?`<div class=panel style="margin-top:14px"><h3>ภาพอ้างอิงของแคมเปญนี้</h3><p class=mut>คำอธิบายอยู่ใน prompt แล้ว ถ้า AI ภาพรับภาพแนบได้ ให้แนบภาพเหล่านี้ไปพร้อม prompt เพื่อให้หน้าตาตรงกว่า</p><div class=row style="flex-wrap:wrap;gap:12px">${campAssets().filter(a=>a.kind!=='logo').map(a=>`<a href="/api/assets/${a.id}/image" download="${esc(a.name)}" title="ดาวน์โหลด" style="text-align:center;font-size:12px;color:inherit;text-decoration:none"><img src="/api/assets/${a.id}/image" alt="" style="width:84px;height:84px;object-fit:cover;border-radius:10px;display:block"><span>${esc(a.name)} ⭳</span></a>`).join('')}</div></div>`:''}
   ${CF.poster?`<div class=panel style="margin-top:14px"><h3>ตัวอักษรบนภาพให้ถูกต้อง 100%</h3><p class=mut>AI ภาพมักเขียนตัวอักษรไทยหรือเบอร์โทรเพี้ยน วิธีที่แน่นอนกว่า: คัดลอก prompt ฉาก (ไม่มีข้อความ) ไปสร้างภาพที่ AI อื่น อัปโหลดภาพกลับมา แล้วกดให้เว็บพิมพ์หัวข้อ จุดขาย แถบข้อเสนอ และข้อมูลติดต่อทับเอง ใช้ข้อความจากขั้นตอน 1 และ ตั้งค่า &gt; โปสเตอร์</p>
    <div class=row><button class="btn sec" ${lock?'disabled':''} onclick="copyScene(this)">คัดลอก prompt ฉาก (ไม่มีข้อความ)</button><button class=btn ${lock||!has?'disabled':''} onclick="overlayText(this)">ใส่ข้อความบนภาพด้วยเว็บ</button></div>${has?'<p class=mut>ใช้กับภาพที่ไม่มีตัวอักษรเท่านั้น ถ้าภาพมีตัวอักษรอยู่แล้ว ข้อความจะซ้อนกัน</p>':''}</div>`:''}
   <label style="margin-top:18px">เพิ่มภาพที่ได้</label><label class=drop ${lock?'style="opacity:.4;pointer-events:none"':''} ondragover="event.preventDefault();this.classList.add('hot')" ondragleave="this.classList.remove('hot')" ondrop="event.preventDefault();this.classList.remove('hot');up(event.dataTransfer.files[0])"><span><b>กด Ctrl+V เพื่อวางภาพที่คัดลอกไว้</b></span><span>หรือลากไฟล์ภาพมาวาง หรือคลิกเพื่อเลือกไฟล์</span><input type=file hidden accept="image/png,image/jpeg,image/webp" onchange="up(this.files[0])"></label></div></div>`}
@@ -275,6 +277,7 @@ document.addEventListener('paste',e=>{if(!$('#ov').classList.contains('open')||!
  const it=[...(e.clipboardData?.items||[])].find(x=>x.type.startsWith('image/'));if(!it)return;e.preventDefault();up(it.getAsFile())});
 async function mdLoad(save){if(save)await flush();const r=await fetch('/api/'+pb()+'/md',{credentials:'same-origin'});const t=$('#mdt');if(t)t.value=await r.text()}
 /* Poster text is printed here, in the browser, so Thai spelling and contact details are exact (image AIs garble them). */
+function campAssets(){const ids=(C?.asset_ids||'').split(',').filter(Boolean).map(Number);return(CF.assets||[]).filter(a=>ids.includes(a.id))}
 function pcolors(){const h=(CF.poster_cfg?.colors||'').match(/#[0-9a-fA-F]{6}/g)||[];return{accent:h[0]||'#F26B21',base:h[1]||'#0B2A5B'}}
 function wrapTh(ctx,runs,maxW){ // runs: [{t,hl}] -> lines of [{w,hl}]; Thai has no spaces, so break on Intl.Segmenter words
  const seg=window.Intl&&Intl.Segmenter?new Intl.Segmenter('th',{granularity:'word'}):null,words=[];
@@ -289,12 +292,13 @@ const FONT='"Noto Sans Thai","Leelawadee UI","Tahoma",sans-serif';
 function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,h,r):ctx.rect(x,y,w,h)}
 function drawLines(ctx,L,sz,x,y,align,hlColor,color){ctx.textBaseline='top';L.forEach((l,i)=>{const w=lineW(ctx,l);let px=align==='center'?x-w/2:x;ctx.textAlign='left';
  for(const t of l){ctx.fillStyle=t.hl?hlColor:color;ctx.fillText(t.w,px,y+i*sz*1.22);px+=ctx.measureText(t.w).width}})}
-async function composePoster(imgEl,p){
+async function composePoster(imgEl,p,logoEl){
  const S=1080,c=document.createElement('canvas');c.width=c.height=S;const ctx=c.getContext('2d'),{accent,base}=pcolors(),cfg=CF.poster_cfg||{};
  const iw=imgEl.naturalWidth,ih=imgEl.naturalHeight,k=Math.max(S/iw,S/ih);ctx.drawImage(imgEl,(S-iw*k)/2,(S-ih*k)/2,iw*k,ih*k);
  let g=ctx.createLinearGradient(0,0,0,S*.42);g.addColorStop(0,base+'F2');g.addColorStop(.62,base+'B3');g.addColorStop(1,base+'00');ctx.fillStyle=g;ctx.fillRect(0,0,S,S*.42);
  // logo tab
- if(cfg.brand){ctx.font=`700 34px ${FONT}`;const tw=Math.min(ctx.measureText(cfg.brand).width+90,S*.8),th=S*.085;ctx.fillStyle='#fff';ctx.beginPath();ctx.roundRect?ctx.roundRect((S-tw)/2,-30,tw,th+30,[0,0,28,28]):ctx.rect((S-tw)/2,0,tw,th);ctx.fill();
+ if(logoEl){const th=S*.11,tw=Math.min(th*logoEl.naturalWidth/logoEl.naturalHeight+70,S*.8),r=Math.min((th-24)/logoEl.naturalHeight,(tw-60)/logoEl.naturalWidth);ctx.fillStyle='#fff';ctx.beginPath();ctx.roundRect?ctx.roundRect((S-tw)/2,-30,tw,th+30,[0,0,28,28]):ctx.rect((S-tw)/2,0,tw,th);ctx.fill();ctx.drawImage(logoEl,(S-logoEl.naturalWidth*r)/2,(th-logoEl.naturalHeight*r)/2,logoEl.naturalWidth*r,logoEl.naturalHeight*r)}
+ else if(cfg.brand){ctx.font=`700 34px ${FONT}`;const tw=Math.min(ctx.measureText(cfg.brand).width+90,S*.8),th=S*.085;ctx.fillStyle='#fff';ctx.beginPath();ctx.roundRect?ctx.roundRect((S-tw)/2,-30,tw,th+30,[0,0,28,28]):ctx.rect((S-tw)/2,0,tw,th);ctx.fill();
   ctx.fillStyle=base;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(cfg.brand,S/2,th/2+2)}
  // headline + subline
  ctx.shadowColor='rgba(0,0,0,.45)';ctx.shadowBlur=14;let y=S*.115;
@@ -318,7 +322,8 @@ async function composePoster(imgEl,p){
    ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(t,cw*col+cw/2,fy+5+(fh-5)*(row+.5)/rows)})}
  return new Promise(r=>c.toBlob(r,'image/png'))}
 async function overlayText(b){await flush();const p=curP();b.classList.add('busy');
- try{const im=new Image();im.src=`/api/${pb()}/image?v=${p.version}`;await im.decode();const blob=await composePoster(im,p);
+ try{const im=new Image();im.src=`/api/${pb()}/image?v=${p.version}`;await im.decode();const lg=campAssets().find(a=>a.kind==='logo');let lo=null;if(lg){lo=new Image();lo.src='/api/assets/'+lg.id+'/image';try{await lo.decode()}catch(e){lo=null}}
+  const blob=await composePoster(im,p,lo);
   const fd=new FormData();fd.append('file',blob,'poster.png');await api(pb()+'/image',{method:'POST',body:fd,busy:'กำลังอัปโหลดภาพ…'});toast('ใส่ข้อความบนภาพแล้ว');view(C.id,openN,2)}
  catch(e){toast('ใส่ข้อความไม่ได้ '+(e.message||''))}b.classList.remove('busy')}
 async function copyScene(b){await flush();b.classList.add('busy');try{const t=await (await fetch('/api/'+pb()+'/md?only=scene',{credentials:'same-origin'})).text();
@@ -349,7 +354,8 @@ async function anaEx(id,b){b.disabled=true;b.textContent='กำลังอ่�
 async function delEx(id){if(confirm('ลบภาพตัวอย่างนี้?')){await api('examples/'+id,{method:'DELETE'});toast('ลบแล้ว');examples()}}
 /* ===== ตั้งค่า ===== */
 async function settings(){S=await api('settings');drawSet()}
-const SUBS=[['text','ข้อความ AI'],['image','สร้างภาพ'],['styles','สไตล์ภาพ'],['poster','โปสเตอร์'],['know','Prompt'],['fb','Facebook'],['md','เทมเพลตไฟล์ .md'],['users','ผู้ใช้']];
+const KIND={logo:'โลโก้',person:'คน',outfit:'เสื้อผ้า/ชุด',other:'อื่น ๆ'};
+const SUBS=[['text','ข้อความ AI'],['image','สร้างภาพ'],['styles','สไตล์ภาพ'],['poster','โปสเตอร์'],['assets','องค์ประกอบ'],['know','Prompt'],['fb','Facebook'],['md','เทมเพลตไฟล์ .md'],['users','ผู้ใช้']];
 function set(path,v){const k=path.split('.');let o=S;for(const x of k.slice(0,-1))o=o[x];o[k.at(-1)]=v;dirty()}
 let ST0=0;const savest=(c,t)=>{const e=$('#saveSt');if(e){e.className='savest '+c;e.innerHTML=t}};
 function dirty(){clearTimeout(ST0);savest('','กำลังพิมพ์…');ST0=setTimeout(autoSave,900)}
@@ -368,6 +374,11 @@ function drawSet(){const sv=`<div class=row style="margin-top:16px"><button clas
  if(sub==='image'){const blk=(k,t,d,ph)=>`<div class=panel><h3>${t}</h3><p class=mut>${d}</p><div class=g2><div><label>Base URL</label><input ${bind(k+'.base_url',S[k].base_url)} placeholder="${ph}"></div><div><label>โมเดล</label><input ${bind(k+'.model',S[k].model)}></div>
   <div><label>API key${S[k].key_set?' (ตั้งไว้แล้ว เว้นว่างเพื่อใช้ค่าเดิม)':''}</label><input type=password autocomplete=off oninput="set('${k}.key',this.value)"></div><div><label>ขนาดภาพเริ่มต้น</label><input ${bind(k+'.size',S[k].size)}></div></div></div>`;
   h=`<h2>สร้างภาพ</h2><p class=mut>ตั้งได้ 2 แหล่ง ทั้งคู่ใช้ API แบบ OpenAI: เรียก {Base URL}/images/generations แล้วเลือกใช้ตอนสร้างภาพในขั้นตอนที่ 2</p>`+blk('image','API ภายนอก','เช่น OpenAI หรือบริการสร้างภาพที่รองรับรูปแบบเดียวกัน','https://api.openai.com/v1')+blk('image_local','AI ในเครื่อง','เซิร์ฟเวอร์สร้างภาพในเครือข่ายของคุณ (เช่น ComfyUI หรือ Stable Diffusion ที่เปิด API แบบ OpenAI)','http://192.168.1.50:8080/v1')+sv}
+ if(sub==='assets')h=`<h2>องค์ประกอบ</h2><p class=mut>ภาพโลโก้ คน และชุดที่ใช้ซ้ำในหลายแคมเปญ ตอนสร้างแคมเปญเลือกได้ว่าจะใช้อันไหน คำอธิบายจะถูกใส่ใน prompt ภาพ ส่วนโลโก้เว็บจะวางลงบนภาพเอง (ภาพคนและชุดต้องแนบไปกับ prompt เองเมื่อสั่ง AI อื่น)</p>
+  <div class=g2><div><label>ชื่อ</label><input id=asn placeholder="เช่น ช่างสมชาย / เสื้อโปโล GURUIT"></div><div><label>ประเภท</label><select id=ask>${Object.entries(KIND).map(([k,v])=>`<option value=${k}>${v}</option>`).join('')}</select></div></div>
+  <label>คำอธิบายให้ AI ภาพ (ภาษาอังกฤษดีที่สุด)</label><input id=asd placeholder="เช่น Thai man in his 30s, short black hair, navy polo shirt with a logo on the chest">
+  <label class=drop style="margin-top:14px"><b>เลือกไฟล์ภาพ</b><span class=mut>PNG / JPG / WEBP</span><input type=file hidden accept="image/png,image/jpeg,image/webp" onchange="addAsset(this.files[0])"></label>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:16px">${(CF.assets||[]).map(a=>`<div class=panel style="margin:0"><img src="/api/assets/${a.id}/image" alt="" style="width:100%;height:120px;object-fit:contain;background:#f3f4f6;border-radius:8px"><input id=an${a.id} value="${esc(a.name)}"><select id=ak${a.id}>${Object.entries(KIND).map(([k,v])=>`<option value=${k} ${a.kind===k?'selected':''}>${v}</option>`).join('')}</select><textarea id=ad${a.id} rows=3>${esc(a.description)}</textarea><div class=row style="margin-top:8px"><button class="btn sec sm" onclick="saveAsset(${a.id})">บันทึก</button><button class="btn bad sm" onclick="delAsset(${a.id})">ลบ</button></div></div>`).join('')||'<div class=empty-state>ยังไม่มีองค์ประกอบ เพิ่มโลโก้ รูปคน หรือชุดที่ใช้บ่อย</div>'}</div>`;
  if(sub==='poster')h=`<h2>โปสเตอร์</h2><p class=mut>ทำให้ prompt ภาพและไฟล์ .md เป็นแบบโปสเตอร์มีข้อความ เพื่อเอาไปสร้างภาพในโปรแกรม AI อื่น (หรือ API ที่เขียนตัวอักษรได้) AI จะเขียนหัวข้อ จุดขาย และข้อเสนอให้ทุกโพสต์ ส่วนโลโก้ สี และข้อมูลติดต่อใช้ค่าด้านล่างเหมือนกันทุกโพสต์</p>
   <label style="display:flex;align-items:center"><input type=checkbox ${S.poster.on?'checked':''} onchange="set('poster.on',this.checked)">เปิดโหมดโปสเตอร์ (มีผลกับแคมเปญที่สร้างต่อจากนี้)</label>
   <div class=g2><div><label>ชื่อแบรนด์บนแท็บโลโก้</label><input ${bind('poster.brand',S.poster.brand)} placeholder="GURUIT Solution Co., Ltd."></div><div><label>สี (ใส่รหัสสี #RRGGBB: ตัวแรก = สีเน้น ตัวที่สอง = สีพื้น)</label><input ${bind('poster.colors',S.poster.colors)} placeholder="brand orange #F26B21 accents, deep navy blue #0B2A5B background, white text"></div></div>
@@ -407,6 +418,11 @@ async function connectAI(){const u=$('#aiurl').value.trim().replace(/\/+$/,''),m
   m.textContent=r.models.length?'เชื่อมต่อแล้ว โมเดลที่มี: '+r.models.join(', '):'เชื่อมต่อได้ แต่ยังไม่มีโมเดลติดตั้ง (รัน ollama pull qwen2.5:7b)'}
  catch(e){m.textContent='เชื่อมต่อไม่ได้ ตรวจลิงก์อีกครั้ง'}}
 async function saveSet(){await autoSave();S=await api('settings');drawSet();savest('ok','<b>✓</b> บันทึกแล้ว')}
+async function refAssets(){CF=await api('config');drawSet()}
+async function addAsset(f){if(!f)return;const fd=new FormData();fd.append('file',f);fd.append('name',$('#asn').value);fd.append('kind',$('#ask').value);fd.append('description',$('#asd').value);
+ await api('assets',{method:'POST',body:fd,busy:'กำลังอัปโหลดภาพ…'});toast('เพิ่มองค์ประกอบแล้ว');refAssets()}
+async function saveAsset(id){await J('PATCH','assets/'+id,{name:$('#an'+id).value,kind:$('#ak'+id).value,description:$('#ad'+id).value});toast('บันทึกแล้ว');refAssets()}
+async function delAsset(id){if(confirm('ลบองค์ประกอบนี้? แคมเปญเดิมจะไม่ใช้มันอีก')){await api('assets/'+id,{method:'DELETE'});toast('ลบแล้ว');refAssets()}}
 async function addUser(){await post('users',{username:$('#nu').value,password:$('#np').value});toast('เพิ่มผู้ใช้แล้ว');$('#nu').value=$('#np').value=''}
 start().catch(()=>{})
 </script></body></html>
