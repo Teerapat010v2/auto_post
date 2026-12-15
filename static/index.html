@@ -10,7 +10,7 @@ body{font-family:system-ui,"Noto Sans Thai",sans-serif;margin:0;min-height:100vh
 .glass,header,.card{background:linear-gradient(135deg,#ffffff8c,#ffffff38);backdrop-filter:blur(22px) saturate(180%);-webkit-backdrop-filter:blur(22px) saturate(180%);
  border:1px solid #ffffffb3;box-shadow:0 8px 32px #1f3a6e26,inset 0 1px 0 #fffffff0,inset 0 -1px 0 #ffffff40}
 header{position:sticky;top:12px;z-index:5;margin:12px;border-radius:999px;padding:12px 24px;display:flex;justify-content:space-between;align-items:center}
-main{max-width:960px;margin:0 auto;padding:8px 16px 40px}
+main{max-width:1100px;margin:0 auto;padding:8px 16px 40px}
 .card{border-radius:24px;padding:18px;margin-bottom:16px}
 input,textarea{width:100%;padding:12px 14px;margin:4px 0 10px;border:1px solid #ffffffb3;border-radius:16px;font:inherit;color:inherit;
  background:#ffffff66;box-shadow:inset 0 1px 3px #1f3a6e1a;outline:0}
@@ -22,39 +22,96 @@ button.alt{background:linear-gradient(180deg,#ffffffb0,#ffffff60);color:var(--in
 .tag{font-size:12px;padding:3px 10px;border-radius:999px;background:#ffffff99;border:1px solid #fff}
 a{color:#2450b0}
 @media(prefers-reduced-transparency:reduce){.glass,header,.card{backdrop-filter:none;background:#ffffffe6}}
+
+nav button{min-height:36px;padding:6px 16px}
+nav button.on{background:linear-gradient(180deg,#5b8cff,#2f5fc0);color:#fff}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+.g3{display:grid;grid-template-columns:2fr 1fr 1fr;gap:0 16px}
+.row{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
+.row>*{flex:1 1 140px}.row>button{flex:0 0 auto}
+label{font-size:13px;opacity:.8}
+.pv{max-width:100%;max-height:220px;border-radius:14px;border:1px solid #fff;display:block;margin:6px 0}
+.pg{display:grid;grid-template-columns:240px 1fr;gap:16px}
+.mut{opacity:.65;font-size:13px}
+.err{color:#b3261e}
+@media(max-width:700px){.g2,.g3,.pg{grid-template-columns:1fr}header{border-radius:24px;flex-wrap:wrap;gap:8px}}
 </style></head><body>
-<header><b>AI Content Automation</b><span id="who"></span></header>
+<header><b>AI Content Automation</b><nav id="nav"></nav><span id="who"></span></header>
 <main id="app"></main>
 <script>
 const $=s=>document.querySelector(s), app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let role='';
+let CF=null, S=null, tab='camp', sub='text';
 async function api(p,o={}){const r=await fetch('/api/'+p,{credentials:'same-origin',...o});
   if(r.status===401){loginView();throw 0}
-  if(!r.ok){alert((await r.json().catch(()=>({}))).detail||r.status);throw 0}
+  if(!r.ok){const d=await r.json().catch(()=>({}));alert(typeof d.detail==='string'?d.detail:'error '+r.status);throw 0}
   return r.json().catch(()=>({}))}
-const post=(p,b)=>api(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
-function loginView(){app.innerHTML=`<div class=card style="max-width:360px;margin:12vh auto"><h3>เข้าสู่ระบบ</h3>
-<input id=u placeholder="ชื่อผู้ใช้" autocomplete=username><input id=p type=password placeholder="รหัสผ่าน" autocomplete=current-password>
+const J=(m,p,b)=>api(p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
+const post=(p,b)=>J('POST',p,b);
+function loginView(){CF=null;$('#nav').innerHTML='';$('#who').innerHTML='';app.innerHTML=`<div class=card style="max-width:360px;margin:12vh auto"><h3>เข้าสู่ระบบ</h3>
+<input id=u placeholder="ชื่อผู้ใช้" autocomplete=username><input id=p type=password placeholder="รหัสผ่าน" autocomplete=current-password onkeydown="if(event.key==='Enter')doLogin()">
 <button onclick="doLogin()">เข้าสู่ระบบ</button></div>`}
-async function doLogin(){const r=await post('login',{username:$('#u').value,password:$('#p').value});role=r.role;list()}
+async function doLogin(){await post('login',{username:$('#u').value,password:$('#p').value});start()}
+async function logout(){await post('logout');loginView()}
+async function start(){CF=await api('config');
+  $('#who').innerHTML=`${esc(CF.username)} <button class=alt onclick="logout()">ออก</button>`;
+  $('#nav').innerHTML=`<button class="${tab==='camp'?'on':'alt'}" onclick="go('camp')">แคมเปญ</button>`+(CF.role==='admin'?`<button class="${tab==='set'?'on':'alt'}" onclick="go('set')">ตั้งค่า</button>`:'');
+  tab==='set'&&CF.role==='admin'?settings():list()}
+function go(t){tab=t;start()}
+/* ---- campaigns ---- */
 async function list(){const cs=await api('campaigns');
- app.innerHTML=`<div class=card><h3>สร้างแคมเปญ</h3><input id=t placeholder="ชื่อแคมเปญ"><input id=o placeholder="เป้าหมาย"><input id=a placeholder="กลุ่มเป้าหมาย">
- <input id=n type=number value=7 min=1 max=31><button onclick="mk()">ให้ AI สร้าง</button></div>`+
- cs.map(c=>`<div class=card><a href="#" onclick="view('${c.id}');return false"><b>${esc(c.id)}</b> ${esc(c.title)}</a></div>`).join('')}
-async function mk(){const id=(await post('campaigns',{title:$('#t').value,objective:$('#o').value,audience:$('#a').value,posts:+$('#n').value})).id;view(id)}
-async function view(id){const c=await api('campaigns/'+id);
+ app.innerHTML=`<div class=card><h3>สร้างแคมเปญ</h3><div class=g2><div><label>ชื่อแคมเปญ</label><input id=t><label>เป้าหมาย</label><input id=o></div>
+ <div><label>กลุ่มเป้าหมาย</label><input id=a><div class=row><div><label>จำนวนโพสต์</label><input id=n type=number value=7 min=1 max=31></div>
+ <div><label>สไตล์ภาพ</label><select id=st style="width:100%;padding:12px;border-radius:16px;border:1px solid #fff;background:#fff6"><option value="">ไม่กำหนด</option>${CF.styles.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></div></div></div></div>
+ <button id=mkb onclick="mk()">ให้ AI สร้าง</button> <span class=mut>อาจใช้เวลาหลายนาทีตามโมเดล</span></div>`+
+ cs.map(c=>`<div class=card><a href="#" onclick="view('${esc(c.id)}');return false"><b>${esc(c.id)}</b> ${esc(c.title)}</a></div>`).join('')}
+async function mk(){const b=$('#mkb');b.disabled=true;b.textContent='กำลังสร้าง…';
+ try{const id=(await post('campaigns',{title:$('#t').value,objective:$('#o').value,audience:$('#a').value,posts:+$('#n').value,style_id:$('#st').value})).id;view(id)}catch(e){b.disabled=false;b.textContent='ให้ AI สร้าง'}}
+async function view(id){const c=await api('campaigns/'+id), adm=CF.role==='admin';
  app.innerHTML=`<p><a href="#" onclick="list();return false">← กลับ</a></p><h3>${esc(c.id)} ${esc(c.title)}</h3>`+c.posts.map(p=>{
- const b=`campaigns/${id}/posts/${p.n}`;
- return `<div class=card><b>โพสต์ ${p.n}</b> <span class=tag>${p.status}</span><p>${esc(p.topic)}</p>
- <textarea id=c${p.n} rows=4>${esc(p.caption)}</textarea>
- <button class=alt onclick="save('${id}',${p.n})">บันทึกข้อความ</button>
- <a href="/api/${b}/md">ดาวน์โหลด .md</a>
- <input type=file accept="image/png,image/jpeg,image/webp" onchange="up('${id}',${p.n},this.files[0])">
+ const b=`campaigns/${id}/posts/${p.n}`, img=p.status!=='WAITING_FOR_IMAGE';
+ return `<div class=card><b>โพสต์ ${p.n}</b> <span class=tag>${p.status}</span> <span class=mut>${esc(p.topic)}</span>
+ <div class=pg><div>${img?`<img class=pv src="/api/${b}/image?v=${p.version}" alt="">`:'<div class=mut style="padding:40px 0">ยังไม่มีภาพ</div>'}
+  <div class=row><button onclick="gen('${id}',${p.n},this)" ${CF.image_ready?'':'disabled title="ตั้งค่า API ภาพก่อน"'}>สร้างภาพด้วย AI</button>
+  <a href="/api/${b}/md" class=mut>ดาวน์โหลด .md</a></div>
+  <label>หรืออัปโหลดภาพเอง</label><input type=file accept="image/png,image/jpeg,image/webp" onchange="up('${id}',${p.n},this.files[0])"></div>
+ <div><label>Prompt ภาพ</label><textarea id=ip${p.n} rows=3>${esc(p.image_prompt)}</textarea>
+ <label>ข้อความโพสต์</label><textarea id=c${p.n} rows=4>${esc(p.caption)}</textarea>
+ <label>แฮชแท็ก</label><input id=h${p.n} value="${esc(p.hashtags)}">
+ <button class=alt onclick="save('${id}',${p.n})">บันทึก</button>
  <button onclick="act('${id}',${p.n},'submit')">ส่งอนุมัติ</button>
- ${role==='admin'?`<button onclick="act('${id}',${p.n},'approve')">อนุมัติ</button><button class=alt onclick="act('${id}',${p.n},'reject')">ปฏิเสธ</button><button onclick="if(confirm('โพสต์ขึ้น Facebook ?'))act('${id}',${p.n},'publish')">โพสต์</button>`:''}</div>`}).join('')}
-async function save(id,n){await api(`campaigns/${id}/posts/${n}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({caption:$('#c'+n).value})});view(id)}
+ ${adm?`<button onclick="act('${id}',${p.n},'approve')">อนุมัติ</button><button class=alt onclick="act('${id}',${p.n},'reject')">ปฏิเสธ</button><button onclick="if(confirm('โพสต์ขึ้น Facebook ?'))act('${id}',${p.n},'publish')">โพสต์</button>`:''}
+ </div></div></div>`}).join('')}
+async function save(id,n){await J('PATCH',`campaigns/${id}/posts/${n}`,{caption:$('#c'+n).value,hashtags:$('#h'+n).value,image_prompt:$('#ip'+n).value});view(id)}
 async function up(id,n,f){const fd=new FormData();fd.append('file',f);await api(`campaigns/${id}/posts/${n}/image`,{method:'POST',body:fd});view(id)}
+async function gen(id,n,b){b.disabled=true;b.textContent='กำลังสร้างภาพ…';try{await post(`campaigns/${id}/posts/${n}/generate-image`);}catch(e){}view(id)}
 async function act(id,n,a){await post(`campaigns/${id}/posts/${n}/${a}`);view(id)}
-api('campaigns').then(()=>list(),()=>{})
+/* ---- settings (admin) ---- */
+async function settings(){S=await api('settings');drawSet()}
+const SUBS=[['text','ข้อความ AI'],['image','ภาพ AI (API)'],['styles','สไตล์ภาพ'],['know','ความรู้'],['md','เทมเพลต .md'],['users','ผู้ใช้']];
+function set(path,v){const k=path.split('.');let o=S;for(const x of k.slice(0,-1))o=o[x];o[k.at(-1)]=v}
+const bind=(path,v)=>`value="${esc(v)}" oninput="set('${path}',this.value)"`;
+const area=(path,v,r=4)=>`<textarea rows=${r} oninput="set('${path}',this.value)">${esc(v)}</textarea>`;
+const rid=()=>Math.random().toString(36).slice(2,9);
+function drawSet(){let h=`<div class=card><div class=row>${SUBS.map(([k,l])=>`<button class="${sub===k?'':'alt'}" onclick="sub='${k}';drawSet()">${l}</button>`).join('')}</div></div><div class=card>`;
+ if(sub==='text')h+=`<h3>โมเดลข้อความ (Ollama)</h3><div class=g2><div><label>Ollama URL</label><input ${bind('text.url',S.text.url)}></div><div><label>ชื่อโมเดล</label><input ${bind('text.model',S.text.model)} placeholder="qwen2.5:7b"></div></div>
+  <label>System prompt (บุคลิก/กฎการเขียน)</label>${area('text.system',S.text.system,5)}`;
+ if(sub==='image')h+=`<h3>API สร้างภาพ (รูปแบบ OpenAI-compatible)</h3><p class=mut>เรียก {Base URL}/images/generations ใช้กับ OpenAI หรือบริการ/เครื่องของคุณที่รองรับรูปแบบเดียวกัน</p>
+  <div class=g2><div><label>Base URL</label><input ${bind('image.base_url',S.image.base_url)} placeholder="https://api.openai.com/v1"></div><div><label>โมเดล</label><input ${bind('image.model',S.image.model)}></div>
+  <div><label>API key ${S.image.key_set?'(ตั้งไว้แล้ว เว้นว่างเพื่อใช้ค่าเดิม)':''}</label><input type=password autocomplete=off oninput="set('image.key',this.value)"></div>
+  <div><label>ขนาดเริ่มต้น</label><input ${bind('image.size',S.image.size)}></div></div>`;
+ if(sub==='styles')h+=`<h3>สไตล์ภาพ</h3><p class=mut>ข้อความต่อท้าย prompt ทุกภาพ + negative prompt + ขนาด · เลือกตอนสร้างแคมเปญ</p>`+S.styles.map((x,i)=>`<div class=card style="background:#fff6"><div class=g3><div><label>ชื่อ</label><input ${bind(`styles.${i}.name`,x.name)}></div>
+  <div><label>ขนาด</label><input ${bind(`styles.${i}.size`,x.size)}></div><div><button class=alt onclick="S.styles.splice(${i},1);drawSet()">ลบ</button></div></div>
+  <label>ต่อท้าย prompt</label>${area(`styles.${i}.suffix`,x.suffix,2)}<label>Negative prompt</label><input ${bind(`styles.${i}.negative`,x.negative)}></div>`).join('')+
+  `<button onclick="S.styles.push({id:'${'s'}'+rid(),name:'สไตล์ใหม่',suffix:'',negative:'',size:'1024x1024'});drawSet()">+ เพิ่มสไตล์</button>`;
+ if(sub==='know')h+=`<h3>ความรู้ที่ให้ AI ใช้ตอนเขียน</h3><p class=mut>แบรนด์ สินค้า น้ำเสียง สไตล์ภาพที่ชอบ · เฉพาะรายการที่เปิดจะถูกส่งให้โมเดล</p>`+S.knowledge.map((x,i)=>`<div class=card style="background:#fff6"><div class=g3><div><label>หัวข้อ</label><input ${bind(`knowledge.${i}.title`,x.title)}></div>
+  <div><label><input type=checkbox style="width:auto" ${x.on?'checked':''} onchange="set('knowledge.${i}.on',this.checked)"> เปิดใช้</label></div><div><button class=alt onclick="S.knowledge.splice(${i},1);drawSet()">ลบ</button></div></div>${area(`knowledge.${i}.body`,x.body,4)}</div>`).join('')+
+  `<button onclick="S.knowledge.push({id:'k'+rid(),title:'ความรู้ใหม่',body:'',on:true});drawSet()">+ เพิ่มความรู้</button>`;
+ if(sub==='md')h+=`<h3>เทมเพลตไฟล์ .md</h3><p class=mut>ตัวแปร: {campaign_id} {post_id} {topic} {objective} {audience} {style} {image_prompt} {size} {negative} {caption} {hashtags} {status}</p>${area('md_template',S.md_template,16)}`;
+ if(sub==='users')return app.innerHTML=h+`<h3>เพิ่มผู้ใช้</h3><div class=g2><div><label>ชื่อผู้ใช้</label><input id=nu></div><div><label>รหัสผ่าน (≥10 ตัว)</label><input id=np type=password autocomplete=new-password></div></div>
+  <button onclick="addUser()">เพิ่ม</button></div>`;
+ app.innerHTML=h+`<p><button onclick="saveSet()">บันทึกการตั้งค่า</button></p></div>`}
+async function saveSet(){await J('PUT','settings',S);CF=await api('config');S=await api('settings');drawSet();alert('บันทึกแล้ว')}
+async function addUser(){await post('users',{username:$('#nu').value,password:$('#np').value});alert('เพิ่มแล้ว');$('#nu').value=$('#np').value=''}
+start().catch(()=>{})
 </script></body></html>

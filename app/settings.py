@@ -1,0 +1,107 @@
+"""Everything the admin can tune lives here: AI models, image API, styles, knowledge, .md template."""
+import json, os
+from pydantic import BaseModel, Field
+
+class Style(BaseModel):
+    id: str = Field(max_length=40)
+    name: str = Field(max_length=80)
+    suffix: str = Field("", max_length=1000)     # appended to every image prompt
+    negative: str = Field("", max_length=500)
+    size: str = Field("1024x1024", pattern=r"^\d{3,4}x\d{3,4}$")
+
+class Knowledge(BaseModel):
+    id: str = Field(max_length=40)
+    title: str = Field(max_length=120)
+    body: str = Field("", max_length=4000)
+    on: bool = True
+
+class TextAI(BaseModel):
+    url: str = ""
+    model: str = ""
+    system: str = Field("", max_length=4000)
+
+class ImageAI(BaseModel):
+    base_url: str = ""          # OpenAI-compatible: POST {base_url}/images/generations
+    model: str = ""
+    key: str | None = None      # None/"" on save = keep the stored key
+    size: str = Field("1024x1024", pattern=r"^\d{3,4}x\d{3,4}$")
+
+class Settings(BaseModel):
+    text: TextAI = TextAI()
+    image: ImageAI = ImageAI()
+    styles: list[Style] = Field(default_factory=list, max_length=50)
+    knowledge: list[Knowledge] = Field(default_factory=list, max_length=100)
+    md_template: str = Field("", max_length=8000)
+
+DEFAULT_SYSTEM = ("You are a Thai content marketer for a Facebook Page. Write captions in Thai. "
+                  "Write image_prompt in English, concrete and visual.")
+
+DEFAULT_MD = """# Campaign Information
+
+Campaign ID: {campaign_id}
+Post ID: {post_id}
+Platform: Facebook
+
+## Objective
+
+{objective}
+
+## Target Audience
+
+{audience}
+
+## Style
+
+{style}
+
+## Image Prompt
+
+{image_prompt}
+
+Image Size: {size}
+
+## Negative Prompt
+
+{negative}
+
+## Facebook Caption
+
+{caption}
+
+## Hashtags
+
+{hashtags}
+
+## Output
+
+images/{post_id}.png
+
+## Status
+
+{status}
+"""
+
+def load(c, with_key=False) -> dict:
+    row = c.execute("SELECT value FROM settings WHERE key='all'").fetchone()
+    s = Settings(**(json.loads(row["value"]) if row else {})).model_dump()
+    s["text"]["url"] = s["text"]["url"] or os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
+    s["text"]["model"] = s["text"]["model"] or os.environ.get("OLLAMA_MODEL", "")
+    s["text"]["system"] = s["text"]["system"] or DEFAULT_SYSTEM
+    s["md_template"] = s["md_template"] or DEFAULT_MD
+    if not with_key:
+        s["image"]["key_set"] = bool(s["image"]["key"])
+        s["image"]["key"] = None   # secrets never go to the browser
+    return s
+
+def save(c, new: Settings):
+    old = load(c, with_key=True)
+    d = new.model_dump()
+    d["image"]["key"] = new.image.key or old["image"]["key"]
+    c.execute("INSERT INTO settings(key,value) VALUES('all',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+              (json.dumps(d, ensure_ascii=False),))
+
+class _Safe(dict):
+    def __missing__(self, k): return ""
+
+def render_md(template, **vals):
+    return template.format_map(_Safe(vals))

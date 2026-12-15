@@ -10,7 +10,7 @@ def env(tmp_path, monkeypatch):
     from app import main, setup, gemma, facebook
     setup.create_user("boss", "bosspassword1", "admin")
     setup.create_user("staff", "staffpassword1", "user")
-    monkeypatch.setattr(gemma, "generate_posts", lambda t, o, a, n: [
+    monkeypatch.setattr(gemma, "generate_posts", lambda t, o, a, n, *x: [
         dict(topic="t", image_prompt="p", caption="cap", hashtags="#a") for _ in range(n)])
     calls = []
     monkeypatch.setattr(facebook, "publish_photo", lambda path, cap: calls.append(path) or "FB1")
@@ -53,3 +53,30 @@ def test_isolation_and_lockout(env):
     for _ in range(5):
         bad.post("/api/login", json={"username": "staff", "password": "nope"})
     assert bad.post("/api/login", json={"username": "staff", "password": "staffpassword1"}).status_code == 429
+
+
+def test_settings_style_knowledge_and_image_api(env, monkeypatch):
+    app, _ = env
+    from app import imagegen, gemma
+    a, u = client(app, "boss", "bosspassword1"), client(app, "staff", "staffpassword1")
+    assert u.get("/api/settings").status_code == 403 and u.put("/api/settings", json={}).status_code == 403
+    conf = {"styles": [{"id": "s1", "name": "Neon", "suffix": "neon glow", "negative": "blur", "size": "1024x1024"}],
+            "knowledge": [{"id": "k1", "title": "Brand", "body": "We sell tea", "on": True}],
+            "image": {"base_url": "http://x/v1", "model": "m", "key": "SECRET", "size": "1024x1024"},
+            "md_template": "ID={campaign_id} P={image_prompt} N={negative}"}
+    assert a.put("/api/settings", json=conf).status_code == 200
+    got = a.get("/api/settings").json()
+    assert got["image"]["key"] is None and got["image"]["key_set"] and "SECRET" not in a.get("/api/settings").text
+    a.put("/api/settings", json={**conf, "image": {**conf["image"], "key": ""}})   # blank = keep key
+    seen = {}
+    monkeypatch.setattr(gemma, "generate_posts", lambda t, o, au, n, tc, know, style: seen.update(know=know, style=style) or [
+        dict(topic="t", image_prompt="a cup", caption="c", hashtags="#a") for _ in range(n)])
+    cid = u.post("/api/campaigns", json={"title": "T", "posts": 1, "style_id": "s1"}).json()["id"]
+    assert "We sell tea" in seen["know"] and "Neon" in seen["style"]
+    md = u.get(f"/api/campaigns/{cid}/posts/1/md").text
+    assert md == f"ID={cid} P=a cup. neon glow N=blur"
+    got = {}
+    monkeypatch.setattr(imagegen, "generate", lambda c, prompt, size: got.update(c=c, prompt=prompt) or png())
+    assert u.post(f"/api/campaigns/{cid}/posts/1/generate-image").status_code == 200
+    assert got["prompt"] == "a cup. neon glow" and got["c"]["key"] == "SECRET"
+    assert u.get(f"/api/campaigns/{cid}").json()["posts"][0]["status"] == "IMAGE_UPLOADED"

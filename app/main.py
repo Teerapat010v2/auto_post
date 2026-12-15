@@ -9,7 +9,7 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from PIL import Image
 from pydantic import BaseModel
 
-from . import db, facebook, gemma
+from . import db, facebook, gemma, imagegen, settings as cfg
 from .setup import create_user
 
 app = FastAPI()
@@ -97,6 +97,7 @@ class NewCampaign(BaseModel):
     objective: str = ""
     audience: str = ""
     posts: int = 7
+    style_id: str = ""
 
 def own_campaign(c, cid, u):
     row = c.execute("SELECT * FROM campaigns WHERE id=?", (cid,)).fetchone()
@@ -104,56 +105,37 @@ def own_campaign(c, cid, u):
         raise HTTPException(404)
     return row
 
-def post_md(camp, p):
-    return f"""# Campaign Information
+def style_of(conf, camp):
+    return next((x for x in conf["styles"] if x["id"] == camp["style_id"]), None)
 
-Campaign ID: {camp['id']}
-Post ID: POST-{p['n']:02d}
-Platform: Facebook
+def post_md(c, camp, p):
+    conf = cfg.load(c)
+    st = style_of(conf, camp) or {"name": "", "suffix": "", "negative": "", "size": conf["image"]["size"]}
+    return cfg.render_md(conf["md_template"], campaign_id=camp["id"], post_id=f"POST-{p['n']:02d}", objective=camp["objective"],
+                         audience=camp["audience"], style=st["name"], image_prompt=full_prompt(p, st), size=st["size"],
+                         negative=st["negative"], caption=p["caption"], hashtags=p["hashtags"], status=p["status"], topic=p["topic"])
 
-## Objective
-
-{camp['objective']}
-
-## Target Audience
-
-{camp['audience']}
-
-## Image Prompt
-
-{p['image_prompt']}
-
-## Facebook Caption
-
-{p['caption']}
-
-## Hashtags
-
-{p['hashtags']}
-
-## Output
-
-images/POST-{p['n']:02d}.png
-
-## Status
-
-{p['status']}
-"""
+def full_prompt(p, st):
+    return f"{p['image_prompt']}. {st['suffix']}".strip(". ") if st and st["suffix"] else p["image_prompt"]
 
 @app.post("/api/campaigns")
 def new_campaign(b: NewCampaign, u=Depends(me)):
     if not 1 <= b.posts <= 31:
         raise HTTPException(400, "posts must be 1-31")
+    c = db.conn()
+    conf = cfg.load(c)
+    st = next((x for x in conf["styles"] if x["id"] == b.style_id), None)
+    know = "\n\n".join(f"## {k['title']}\n{k['body']}" for k in conf["knowledge"] if k["on"])
     try:
-        items = gemma.generate_posts(b.title, b.objective, b.audience, b.posts)
+        items = gemma.generate_posts(b.title, b.objective, b.audience, b.posts, conf["text"], know,
+                                     f"{st['name']}: {st['suffix']}" if st else "")
     except Exception as e:
         raise HTTPException(502, f"AI failed: {e}")
-    c = db.conn()
     year = time.strftime("%Y")
     n = c.execute("SELECT COUNT(*) FROM campaigns WHERE id LIKE ?", (f"CAM-{year}-%",)).fetchone()[0] + 1
     cid = f"CAM-{year}-{n:04d}"
-    c.execute("INSERT INTO campaigns(id,title,objective,audience,owner_id) VALUES(?,?,?,?,?)",
-              (cid, b.title, b.objective, b.audience, u["id"]))
+    c.execute("INSERT INTO campaigns(id,title,objective,audience,style_id,owner_id) VALUES(?,?,?,?,?,?)",
+              (cid, b.title, b.objective, b.audience, st["id"] if st else "", u["id"]))
     for i, p in enumerate(items, 1):
         c.execute("INSERT INTO posts(campaign_id,n,topic,image_prompt,caption,hashtags,status) VALUES(?,?,?,?,?,?,'WAITING_FOR_IMAGE')",
                   (cid, i, p["topic"], p["image_prompt"], p["caption"], p["hashtags"]))
@@ -185,8 +167,9 @@ def get_post(c, cid, n, u):
 
 @app.get("/api/campaigns/{cid}/posts/{n}/md")
 def download_md(cid: str, n: int, u=Depends(me)):
-    camp, p = get_post(db.conn(), cid, n, u)
-    return PlainTextResponse(post_md(camp, p), headers={"Content-Disposition": f'attachment; filename="{cid}-POST-{n:02d}.md"'})
+    c = db.conn()
+    camp, p = get_post(c, cid, n, u)
+    return PlainTextResponse(post_md(c, camp, p), headers={"Content-Disposition": f'attachment; filename="{cid}-POST-{n:02d}.md"'})
 
 @app.get("/api/campaigns/{cid}/posts/{n}/image")
 def get_image(cid: str, n: int, u=Depends(me)):
@@ -209,19 +192,22 @@ def reset(c, p, **fields):
 class Edit(BaseModel):
     caption: str | None = None
     hashtags: str | None = None
+    image_prompt: str | None = None
 
 @app.patch("/api/campaigns/{cid}/posts/{n}")
 def edit_post(cid: str, n: int, b: Edit, u=Depends(me)):
     c = db.conn()
     _, p = get_post(c, cid, n, u)
-    reset(c, p, **{k: v for k, v in b.model_dump().items() if v is not None})
+    f = {k: v for k, v in b.model_dump().items() if v is not None}
+    if "image_prompt" in f:   # prompt is not posted content: no approval reset
+        c.execute("UPDATE posts SET image_prompt=? WHERE id=?", (f.pop("image_prompt")[:2000], p["id"]))
+    if f:
+        reset(c, p, **f)
     db.audit(c, u["id"], "edit", f"{cid}/{n}")
     c.commit()
     return {}
 
-@app.post("/api/campaigns/{cid}/posts/{n}/image")
-async def upload_image(cid: str, n: int, file: UploadFile = File(...), u=Depends(me)):
-    data = await file.read(MAX_IMG + 1)
+def store_image(c, cid, n, p, data, u):
     if len(data) > MAX_IMG:
         raise HTTPException(413, "image too large")
     try:
@@ -232,15 +218,33 @@ async def upload_image(cid: str, n: int, file: UploadFile = File(...), u=Depends
     ext = FORMATS.get(img.format)
     if not ext:
         raise HTTPException(400, "PNG/JPG/WEBP only")
-    c = db.conn()
-    _, p = get_post(c, cid, n, u)
     d = db.DATA / "uploads" / cid
     d.mkdir(parents=True, exist_ok=True)
     path = d / f"POST-{n:02d}-v{p['version'] + 1}.{ext}"  # server-chosen name: no path traversal
     path.write_bytes(data)
     reset(c, p, image_path=str(path))
-    db.audit(c, u["id"], "upload", f"{cid}/{n}")
+    db.audit(c, u["id"], "image", f"{cid}/{n}")
     c.commit()
+
+@app.post("/api/campaigns/{cid}/posts/{n}/image")
+async def upload_image(cid: str, n: int, file: UploadFile = File(...), u=Depends(me)):
+    data = await file.read(MAX_IMG + 1)
+    c = db.conn()
+    _, p = get_post(c, cid, n, u)
+    store_image(c, cid, n, p, data, u)
+    return {}
+
+@app.post("/api/campaigns/{cid}/posts/{n}/generate-image")
+def generate_image(cid: str, n: int, u=Depends(me)):
+    c = db.conn()
+    camp, p = get_post(c, cid, n, u)
+    conf = cfg.load(c, with_key=True)
+    st = style_of(conf, camp)
+    try:
+        data = imagegen.generate(conf["image"], full_prompt(p, st), st["size"] if st else conf["image"]["size"])
+    except Exception as e:
+        raise HTTPException(502, f"image AI failed: {e}")
+    store_image(c, cid, n, p, data, u)
     return {}
 
 # ---- approval ----
@@ -299,5 +303,24 @@ def publish(cid: str, n: int, u=Depends(admin)):
     db.audit(c, u["id"], "publish", f"{cid}/{n} {fid}")
     c.commit()
     return {"fb_post_id": fid}
+
+# ---- settings ----
+@app.get("/api/config")
+def config(u=Depends(me)):
+    conf = cfg.load(db.conn())
+    return {"role": u["role"], "username": u["username"], "styles": [{"id": x["id"], "name": x["name"]} for x in conf["styles"]],
+            "image_ready": bool(conf["image"]["base_url"] and conf["image"]["model"])}
+
+@app.get("/api/settings")
+def get_settings(a=Depends(admin)):
+    return cfg.load(db.conn())
+
+@app.put("/api/settings")
+def put_settings(b: cfg.Settings, a=Depends(admin)):
+    c = db.conn()
+    cfg.save(c, b)
+    db.audit(c, a["id"], "settings")
+    c.commit()
+    return {}
 
 app.mount("/", StaticFiles(directory=Path(__file__).parent.parent / "static", html=True), name="static")
