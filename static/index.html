@@ -123,7 +123,9 @@ const ST={WAITING_FOR_IMAGE:'ยังไม่มีภาพ',IMAGE_UPLOADED:'
 const ORDER=['WAITING_FOR_IMAGE','IMAGE_UPLOADED','REJECTED','FAILED','PENDING_APPROVAL','APPROVED','PUBLISHING','PUBLISHED'];
 const st=s=>`<span class="st d-${s}">${ST[s]||s}</span>`;
 let CF=null,S=null,tab='camp',sub='text',C=null,openN=0,t0;
-function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t0);t0=setTimeout(()=>t.style.display='none',2600)}
+const ERRTH={'bad credentials':'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง','locked, try later':'ล็อกอินผิดหลายครั้ง ลองใหม่ภายหลัง','password too short':'รหัสผ่านต้องยาวอย่างน้อย 10 ตัวอักษร','not an image':'ไฟล์นี้ไม่ใช่ภาพ','PNG/JPG/WEBP only':'รองรับเฉพาะ PNG, JPG, WEBP','image too large':'ไฟล์ภาพใหญ่เกินไป','needs image and caption first':'ต้องมีภาพและข้อความก่อนส่งอนุมัติ','not pending approval':'โพสต์นี้ไม่ได้อยู่ในสถานะรออนุมัติ','not approved':'โพสต์นี้ยังไม่ได้รับอนุมัติ','post already publishing/published':'โพสต์นี้กำลังโพสต์หรือโพสต์แล้ว','publish failed; check the Page before retrying':'โพสต์ไม่สำเร็จ ตรวจที่หน้าเพจก่อนลองใหม่','posts must be 1-31':'จำนวนโพสต์ต้องอยู่ระหว่าง 1–31','bad time (need ISO-8601 with timezone)':'รูปแบบเวลาไม่ถูกต้อง','time must be in the future (within 1 year)':'ต้องเลือกเวลาในอนาคต (ไม่เกิน 1 ปี)'};
+const ERRPRE=[['image AI failed','สร้างภาพไม่สำเร็จ ตรวจ API หรือเซิร์ฟเวอร์ภาพที่ ตั้งค่า > สร้างภาพ'],['vision AI failed','ให้ AI อ่านภาพไม่สำเร็จ ตรวจโมเดลอ่านภาพที่ ตั้งค่า > ข้อความ AI'],['AI failed','AI เขียนข้อความไม่สำเร็จ ตรวจ Ollama ที่ ตั้งค่า > ข้อความ AI']];
+function toast(m){m=ERRTH[m]||(ERRPRE.find(([k])=>String(m).startsWith(k))||[])[1]||m;const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t0);t0=setTimeout(()=>t.style.display='none',2600)}
 async function api(p,o={}){const r=await fetch('/api/'+p,{credentials:'same-origin',...o});
   if(r.status===401){loginView();throw 0}
   if(!r.ok){const d=await r.json().catch(()=>({}));toast(typeof d.detail==='string'?d.detail:'เกิดข้อผิดพลาด ('+r.status+')');throw 0}
@@ -151,7 +153,7 @@ async function list(){C=null;const cs=await api('campaigns');
  <div><label>กลุ่มเป้าหมาย</label><input id=a><div class=g2><div><label>จำนวนโพสต์</label><input id=n type=number value=7 min=1 max=31></div>
  <div><label>สไตล์ภาพ</label><select id=st><option value="">ไม่กำหนด</option>${CF.styles.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></div></div></div></div>
  <div class=row style="margin-top:16px"><button class=btn id=mkb onclick="mk()">สร้างแคมเปญด้วย AI</button><span class=mut>ใช้เวลาตั้งแต่ไม่กี่วินาทีถึงหลายนาที ตามโมเดล</span></div></details>
- <div class=panel><h2>แคมเปญทั้งหมด</h2><p class=mut>${cs.length} รายการ</p>${cs.length?cs.map(c=>`<div class=crow><b>${esc(c.id)}</b><div>${esc(c.title)}</div><div>${pipe(c.counts)}</div><button class="btn sec sm" onclick="view('${esc(c.id)}')">เปิด</button></div>`).join(''):'<div class=empty-state>ยังไม่มีแคมเปญ กรอกฟอร์มด้านบนเพื่อสร้างแคมเปญแรก</div>'}</div>`}
+ <div class=panel><h2>แคมเปญทั้งหมด</h2><p class=mut>${cs.length} รายการ</p>${cs.length?cs.map(c=>`<div class=crow><b>${esc(c.id)}</b><div>${esc(c.title)}</div><div>${pipe(c.counts)}${legend(c.counts)}</div><button class="btn sec sm" onclick="view('${esc(c.id)}')">เปิด</button></div>`).join(''):'<div class=empty-state>ยังไม่มีแคมเปญ กรอกฟอร์มด้านบนเพื่อสร้างแคมเปญแรก</div>'}</div>`}
 async function mk(){const b=$('#mkb');b.disabled=true;b.textContent='กำลังสร้าง…';
  try{const id=(await post('campaigns',{title:$('#t').value,objective:$('#o').value,audience:$('#a').value,posts:+$('#n').value,style_id:$('#st').value})).id;toast('สร้างแคมเปญแล้ว');view(id)}catch(e){b.disabled=false;b.textContent='สร้างแคมเปญด้วย AI'}}
 async function view(id,keep,step){C=await api('campaigns/'+id);const cnt={};C.posts.forEach(p=>cnt[p.status]=(cnt[p.status]||0)+1);
@@ -185,7 +187,7 @@ function openPost(n,step){openN=n;const p=curP();stepN=step||defStep(p.status);c
    <button class=btn ${lock?'disabled':''} onclick="gen(this)">สร้างภาพ</button>`
    :`<div class=notice>ยังไม่ได้ตั้งค่า${SRC==='api'?' API ภายนอก':' AI ในเครื่อง'} ไปที่ ตั้งค่า &gt; สร้างภาพ ${CF.role==='admin'?'':'(ให้แอดมินตั้งค่า)'}</div>`;
   body=`<div class=two><div>${has?`<img class=pv src="/api/${b}/image?v=${p.version}" alt="">`:'<div class=ph>ยังไม่มีภาพ<br>เลือกวิธีสร้างภาพทางขวา</div>'}</div>
-  <div><div class=seg>${src.map(([k,l])=>`<button class="${SRC===k?'on':''}" onclick="SRC='${k}';openPost(openN,2)">${l}</button>`).join('')}</div>
+  <div><div class=seg>${src.map(([k,l])=>`<button class="${SRC===k?'on':''}" onclick="setSrc('${k}')">${l}</button>`).join('')}</div>
   <label>Prompt ภาพ</label><textarea id=fp rows=4 ${lock?'disabled':''}>${esc(p.image_prompt)}</textarea><div style="margin-top:12px">${info}</div>
   <label style="margin-top:18px">อัปโหลดภาพที่ได้</label><label class="btn sec" style="margin:0;cursor:pointer;color:var(--ink)">เลือกไฟล์ภาพ<input type=file hidden ${lock?'disabled':''} accept="image/png,image/jpeg,image/webp" onchange="up(this.files[0])"></label></div></div>`}
  if(stepN===3){const okT=!!p.caption.trim(),okI=has,okH=!!p.hashtags.trim();
@@ -207,7 +209,8 @@ function openPost(n,step){openN=n;const p=curP();stepN=step||defStep(p.status);c
   <div class=row><input type=datetime-local id=sat style="width:auto;margin:0" ${lock?'disabled':''}><button class=btn ${lock?'disabled':''} onclick="setSched()">ตั้งเวลา</button>${sched?`<button class="btn bad" ${lock?'disabled':''} onclick="clrSched()">ยกเลิกเวลา</button>`:''}</div></div></div>`}
  $('#pn').innerHTML=`<header><h2>โพสต์ ${n}</h2>${st(s)}<button class="btn sec sm cl" onclick="closeSheet()" aria-label="ปิด">ปิด</button></header><nav class=stps>${tabs}</nav><div class=bd>${body}</div>
  <footer><button class="btn sec" ${stepN>1?'':'disabled'} onclick="goStep(${stepN-1})">ย้อนกลับ</button><span class=mut>ขั้นตอน ${stepN} จาก 4</span><button class="btn go" ${stepN<4?'':'disabled'} onclick="goStep(${stepN+1})">ถัดไป</button></footer>`;
- $('#ov').classList.add('open');document.body.style.overflow='hidden';if(stepN===2&&SRC==='md')mdLoad()}
+ $('#ov').classList.add('open');document.body.style.overflow='hidden';$('.stp.on').scrollIntoView({inline:'center',block:'nearest'});if(stepN===2&&SRC==='md')mdLoad()}
+async function setSrc(k){await flush();SRC=k;openPost(openN,2)}
 function closeSheet(){$('#ov').classList.remove('open');document.body.style.overflow='';openN=0}
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')closeSheet()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 async function mdLoad(save){if(save)await flush();const r=await fetch('/api/'+pb()+'/md',{credentials:'same-origin'});const t=$('#mdt');if(t)t.value=await r.text()}
@@ -235,7 +238,7 @@ async function anaEx(id,b){b.disabled=true;b.textContent='กำลังอ่�
 async function delEx(id){if(confirm('ลบภาพตัวอย่างนี้?')){await api('examples/'+id,{method:'DELETE'});toast('ลบแล้ว');examples()}}
 /* ===== ตั้งค่า ===== */
 async function settings(){S=await api('settings');drawSet()}
-const SUBS=[['text','ข้อความ AI'],['image','สร้างภาพ (API)'],['styles','สไตล์ภาพ'],['know','ความรู้'],['md','เทมเพลตไฟล์ .md'],['users','ผู้ใช้']];
+const SUBS=[['text','ข้อความ AI'],['image','สร้างภาพ'],['styles','สไตล์ภาพ'],['know','ความรู้'],['md','เทมเพลตไฟล์ .md'],['users','ผู้ใช้']];
 function set(path,v){const k=path.split('.');let o=S;for(const x of k.slice(0,-1))o=o[x];o[k.at(-1)]=v}
 const bind=(path,v)=>`value="${esc(v)}" oninput="set('${path}',this.value)"`;
 const area=(path,v,r=4)=>`<textarea rows=${r} oninput="set('${path}',this.value)">${esc(v)}</textarea>`;
