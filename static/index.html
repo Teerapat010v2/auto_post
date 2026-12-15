@@ -80,7 +80,22 @@ input[type=checkbox]{width:auto;margin-right:8px}
 .trk b{width:18px;height:18px;border-radius:50%;background:#E3E6EC;color:#fff;font-size:11px;display:inline-flex;align-items:center;justify-content:center}
 .trk .on{color:var(--ink);font-weight:600}.trk .on b{background:var(--pri)}.trk .dn b{background:var(--c-ok)}
 .trk hr{width:14px;border:0;border-top:1px solid var(--line);margin:0}
-#pn footer .go{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#pn footer{justify-content:space-between}
+.stps{display:flex;background:#fff;border-bottom:1px solid var(--line);overflow-x:auto}
+.stp{flex:1;min-width:130px;border:0;background:none;padding:12px 10px;font:500 14px var(--sans);color:var(--mut);cursor:pointer;display:flex;gap:8px;align-items:center;justify-content:center;border-bottom:3px solid transparent;white-space:nowrap}
+.stp b{width:22px;height:22px;border-radius:50%;background:#E3E6EC;color:#fff;font-size:12px;display:inline-flex;align-items:center;justify-content:center}
+.stp.on{color:var(--ink);border-bottom-color:var(--pri)}.stp.on b{background:var(--pri)}
+#pn .bd .one{grid-column:1/-1;max-width:720px}#pn .bd .two{grid-column:1/-1;display:grid;grid-template-columns:minmax(240px,420px) 1fr;gap:28px;align-items:start}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
+.seg button{flex:1;border:0;background:none;padding:10px 8px;font:500 14px var(--sans);cursor:pointer;color:var(--mut);min-height:44px}
+.seg button+button{border-left:1px solid var(--line)}.seg button.on{background:var(--ink);color:#fff}
+.fb{background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden;max-width:460px}
+.fb img{width:100%;display:block;aspect-ratio:1/1;object-fit:cover}
+.fbh{display:flex;gap:10px;align-items:center;padding:12px 14px}.fbh i{width:40px;height:40px;border-radius:50%;background:#C9D3EA;display:block;flex:none}
+.fbt{padding:0 14px 12px;white-space:pre-wrap}.fbh2{color:#1F4FD8;margin-top:6px}
+.ck{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.ck b{width:22px;height:22px;border-radius:50%;color:#fff;font-size:12px;display:inline-flex;align-items:center;justify-content:center}
+.ck.y b{background:var(--c-ok)}.ck.n b{background:var(--bad)}.ck.w b{background:var(--c-review)}
 /* examples + settings */
 .prints{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px}
 .print{background:#fff;border:1px solid var(--line);border-radius:4px;padding:10px}
@@ -96,7 +111,7 @@ input[type=checkbox]{width:auto;margin-right:8px}
 .login{max-width:380px;margin:12vh auto;background:#fff;border:1px solid var(--line);border-radius:8px;padding:28px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:8px;z-index:60;display:none;font-size:14px}
 @media(max-width:900px){.crow{grid-template-columns:1fr;gap:6px}.setgrid{grid-template-columns:1fr}.subnav{flex-direction:row;overflow-x:auto;position:static}
- #pn .bd{grid-template-columns:1fr}.g2{grid-template-columns:1fr}#bar{gap:8px 12px;padding:8px 12px;height:auto;flex-wrap:wrap}#bar nav{order:3;width:100%;overflow-x:auto;height:44px}#bar nav button{white-space:nowrap}#bar .me span{display:none}#pn footer{padding:10px 14px}#pn header{padding:12px 14px}#pn .bd{padding:14px}#pn footer .go{margin-left:0;width:100%}.trk{flex-wrap:wrap}main{padding:20px 14px 80px}}
+ #pn .bd{grid-template-columns:1fr}#pn .bd .two{grid-template-columns:1fr}.stp{min-width:110px;padding:10px 6px;font-size:13px}.g2{grid-template-columns:1fr}#bar{gap:8px 12px;padding:8px 12px;height:auto;flex-wrap:wrap}#bar nav{order:3;width:100%;overflow-x:auto;height:44px}#bar nav button{white-space:nowrap}#bar .me span{display:none}#pn footer{padding:10px 14px}#pn header{padding:12px 14px}#pn .bd{padding:14px}#pn footer .go{margin-left:0;width:100%}.trk{flex-wrap:wrap}main{padding:20px 14px 80px}}
 @media(prefers-reduced-motion:reduce){#ov.open #pn{animation:none}}
 </style></head><body>
 <header id="bar"></header><main id="app"></main>
@@ -139,42 +154,70 @@ async function list(){C=null;const cs=await api('campaigns');
  <div class=panel><h2>แคมเปญทั้งหมด</h2><p class=mut>${cs.length} รายการ</p>${cs.length?cs.map(c=>`<div class=crow><b>${esc(c.id)}</b><div>${esc(c.title)}</div><div>${pipe(c.counts)}</div><button class="btn sec sm" onclick="view('${esc(c.id)}')">เปิด</button></div>`).join(''):'<div class=empty-state>ยังไม่มีแคมเปญ กรอกฟอร์มด้านบนเพื่อสร้างแคมเปญแรก</div>'}</div>`}
 async function mk(){const b=$('#mkb');b.disabled=true;b.textContent='กำลังสร้าง…';
  try{const id=(await post('campaigns',{title:$('#t').value,objective:$('#o').value,audience:$('#a').value,posts:+$('#n').value,style_id:$('#st').value})).id;toast('สร้างแคมเปญแล้ว');view(id)}catch(e){b.disabled=false;b.textContent='สร้างแคมเปญด้วย AI'}}
-async function view(id,keep){C=await api('campaigns/'+id);const cnt={};C.posts.forEach(p=>cnt[p.status]=(cnt[p.status]||0)+1);
+async function view(id,keep,step){C=await api('campaigns/'+id);const cnt={};C.posts.forEach(p=>cnt[p.status]=(cnt[p.status]||0)+1);
  app.innerHTML=`<button class=back onclick="list()">← แคมเปญทั้งหมด</button><h1>${esc(C.title)}</h1>
  <p class=lead>${esc(C.id)}${C.objective?' · เป้าหมาย: '+esc(C.objective):''}${C.audience?' · กลุ่มเป้าหมาย: '+esc(C.audience):''}</p>
  <div class=panel>${pipe(cnt)}${legend(cnt)}</div>
  <div class=sheet-grid>${C.posts.map(p=>`<button class="tile d-${p.status}" onclick="openPost(${p.n})"><div class=ph><span class=no>${p.n}</span>${p.status==='WAITING_FOR_IMAGE'?'ยังไม่มีภาพ':`<img src="/api/campaigns/${esc(C.id)}/posts/${p.n}/image?v=${p.version}" alt="">`}</div>
- <div class=tt>${esc(p.topic||p.caption)}</div>${st(p.status)}</button>`).join('')}</div>`;
- if(keep)openPost(keep)}
-const STEP=['ภาพ','ส่งอนุมัติ','อนุมัติ','โพสต์'];
-const stepNow=s=>({WAITING_FOR_IMAGE:0,IMAGE_UPLOADED:1,REJECTED:1,FAILED:1,PENDING_APPROVAL:2,APPROVED:3,PUBLISHING:3,PUBLISHED:4}[s]??0);
-function openPost(n){openN=n;const p=C.posts.find(x=>x.n===n),id=C.id,b=`campaigns/${id}/posts/${n}`,s=p.status,adm=CF.role==='admin',lock=s==='PUBLISHING'||s==='PUBLISHED',k=stepNow(s);
- const act=(a,l,cls='')=>`<button class="btn ${cls}" onclick="act('${a}','${l}')">${l}</button>`;
- let go='';
- if(s==='WAITING_FOR_IMAGE')go='<span class=mut>เพิ่มภาพก่อนส่งอนุมัติ</span>';
- else if(['IMAGE_UPLOADED','REJECTED','FAILED'].includes(s))go=(s==='REJECTED'?'<span class=mut>แก้ไขตามที่แอดมินแจ้ง แล้วส่งอนุมัติอีกครั้ง</span>':s==='FAILED'?'<span class=mut>เช็กหน้า Facebook ก่อนว่าโพสต์ออกไปแล้วหรือไม่</span>':'')+act('submit','ส่งอนุมัติ');
- else if(s==='PENDING_APPROVAL')go=adm?act('reject','ปฏิเสธ','bad')+act('approve','อนุมัติ','ok'):'<span class=mut>รอแอดมินอนุมัติ</span>';
- else if(s==='APPROVED')go=adm?act('publish','โพสต์ขึ้น Facebook'):'<span class=mut>อนุมัติแล้ว รอแอดมินโพสต์</span>';
- else if(s==='PUBLISHING')go='<span class=mut>กำลังโพสต์…</span>';else go='<span class=mut>โพสต์ขึ้น Facebook เรียบร้อย</span>';
- $('#pn').innerHTML=`<header><h2>โพสต์ ${n}</h2>${st(s)}<button class="btn sec sm cl" onclick="closeSheet()" aria-label="ปิด">ปิด</button></header>
- <div class=bd><div>${s==='WAITING_FOR_IMAGE'?'<div class=ph>ยังไม่มีภาพ<br>สร้างด้วย AI หรืออัปโหลดภาพที่ทำเอง</div>':`<img class=pv src="/api/${b}/image?v=${p.version}" alt="">`}
-  <div class=acts><button class=btn ${CF.image_ready&&!lock?'':'disabled'} onclick="gen(this)" title="${CF.image_ready?'':'ตั้งค่า API ภาพก่อน'}">สร้างภาพด้วย AI</button>
-  <label class="btn sec" style="margin:0;cursor:pointer;color:var(--ink);font-size:15px">อัปโหลดภาพ<input type=file hidden ${lock?'disabled':''} accept="image/png,image/jpeg,image/webp" onchange="up(this.files[0])"></label>
-  <a class="btn sec" href="/api/${b}/md">ดาวน์โหลดไฟล์ .md</a>${CF.image_ready?'':'<p class=mut style="margin:0">ยังสร้างภาพด้วย AI ไม่ได้ เพราะยังไม่ได้ตั้งค่า API ภาพ (ตั้งค่า &gt; สร้างภาพ)</p>'}</div></div>
- <div><label style="margin-top:0">ข้อความโพสต์</label><textarea id=fc rows=7 ${lock?'disabled':''}>${esc(p.caption)}</textarea>
+ <div class=tt>${esc(p.topic||p.caption)}</div>${st(p.status)}${p.scheduled_at?`<div class=mut style="margin:2px 2px 0">ตั้งเวลา ${bkk(p.scheduled_at)}</div>`:''}</button>`).join('')}</div>`;
+ if(keep)openPost(keep,step)}
+const STEPS4=[['1','สร้างคอนเทนต์'],['2','สร้างภาพ'],['3','ตรวจสอบ'],['4','โพสต์และตั้งเวลา']];
+let stepN=1,SRC='api';
+const defStep=s=>({WAITING_FOR_IMAGE:2,IMAGE_UPLOADED:3,REJECTED:3,FAILED:3,PENDING_APPROVAL:3,APPROVED:4,PUBLISHING:4,PUBLISHED:4}[s]||1);
+const bkk=iso=>new Date(iso).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const curP=()=>C.posts.find(x=>x.n===openN);
+const pb=()=>`campaigns/${C.id}/posts/${openN}`;
+async function flush(){const p=curP(),g=i=>document.getElementById(i);if(!p||!g('pn'))return;const d={};
+ [['fc','caption'],['fh','hashtags'],['fp','image_prompt']].forEach(([i,k])=>{if(g(i)&&g(i).value!==p[k])d[k]=g(i).value});
+ if(Object.keys(d).length){await J('PATCH',pb(),d);Object.assign(p,d);if(d.caption!==undefined||d.hashtags!==undefined){await view(C.id,openN,stepN);return true}}}
+async function goStep(k){await flush();openPost(openN,k)}
+function openPost(n,step){openN=n;const p=curP();stepN=step||defStep(p.status);const s=p.status,adm=CF.role==='admin',lock=s==='PUBLISHING'||s==='PUBLISHED',has=s!=='WAITING_FOR_IMAGE',b=`campaigns/${C.id}/posts/${n}`;
+ const tabs=STEPS4.map(([i,l],x)=>`<button class="stp ${stepN===x+1?'on':''}" onclick="goStep(${x+1})"><b>${i}</b>${l}</button>`).join('');
+ let body='';
+ if(stepN===1)body=`<div class=one><label style="margin-top:0">ข้อความโพสต์</label><textarea id=fc rows=9 ${lock?'disabled':''} oninput="$('#cnt').textContent=this.value.length">${esc(p.caption)}</textarea><div class=mut style="text-align:right"><span id=cnt>${p.caption.length}</span> ตัวอักษร</div>
   <label>แฮชแท็ก</label><input id=fh value="${esc(p.hashtags)}" ${lock?'disabled':''}>
-  <label>Prompt ภาพ</label><textarea id=fp rows=4 ${lock?'disabled':''}>${esc(p.image_prompt)}</textarea>
-  ${['PENDING_APPROVAL','APPROVED'].includes(s)?'<p class=mut>ถ้าแก้ข้อความหรือเปลี่ยนภาพ การอนุมัติเดิมจะถูกยกเลิก และต้องส่งอนุมัติใหม่</p>':''}
-  <button class="btn sec" ${lock?'disabled':''} onclick="saveP()">บันทึกการแก้ไข</button></div></div>
- <footer><div class=trk>${STEP.map((l,i)=>`<span class="${i<k?'dn':i===k?'on':''}"><b>${i<k?'✓':i+1}</b>${l}</span>`).join('<hr>')}</div><div class=go>${go}</div></footer>`;
- $('#ov').classList.add('open');document.body.style.overflow='hidden'}
+  <label>ให้ AI เขียนข้อความใหม่ (สั่งเพิ่มเติมได้)</label><div class=row><input id=hint placeholder="เช่น สั้นลง โทนเป็นกันเอง ใส่โปรโมชัน" style="flex:1;margin:0" ${lock?'disabled':''}><button class="btn sec" ${lock?'disabled':''} onclick="rewrite(this)">เขียนใหม่ด้วย AI</button></div>
+  ${['PENDING_APPROVAL','APPROVED'].includes(s)?'<p class=mut>ถ้าแก้ข้อความ การอนุมัติเดิมจะถูกยกเลิก และต้องส่งอนุมัติใหม่</p>':''}</div>`;
+ if(stepN===2){const rd=CF.image_ready,src=[['api','API ภายนอก'],['local','AI ในเครื่อง'],['md','สร้างที่อื่นด้วยไฟล์ .md']];
+  const info=SRC==='md'?`<p class=mut>คัดลอกข้อความด้านล่างหรือดาวน์โหลดไฟล์ .md ไปสร้างภาพในโปรแกรมอื่น แล้วอัปโหลดภาพที่ได้กลับมาที่นี่</p><textarea id=mdt rows=11 readonly></textarea>
+   <div class=row style="margin-top:8px"><button class="btn sec" onclick="copyMd()">คัดลอกข้อความ</button><a class="btn sec" href="/api/${b}/md">ดาวน์โหลดไฟล์ .md</a><button class="btn sec" onclick="mdLoad(true)">อัปเดตจาก prompt</button></div>`
+   :rd[SRC]?`<p class=mut>สร้างภาพด้วยโมเดล <b>${esc(CF.image_model[SRC])}</b> ${SRC==='api'?'ผ่าน API ภายนอก':'บนเซิร์ฟเวอร์ในเครือข่าย'}</p>
+   <button class=btn ${lock?'disabled':''} onclick="gen(this)">สร้างภาพ</button>`
+   :`<div class=notice>ยังไม่ได้ตั้งค่า${SRC==='api'?' API ภายนอก':' AI ในเครื่อง'} ไปที่ ตั้งค่า &gt; สร้างภาพ ${CF.role==='admin'?'':'(ให้แอดมินตั้งค่า)'}</div>`;
+  body=`<div class=two><div>${has?`<img class=pv src="/api/${b}/image?v=${p.version}" alt="">`:'<div class=ph>ยังไม่มีภาพ<br>เลือกวิธีสร้างภาพทางขวา</div>'}</div>
+  <div><div class=seg>${src.map(([k,l])=>`<button class="${SRC===k?'on':''}" onclick="SRC='${k}';openPost(openN,2)">${l}</button>`).join('')}</div>
+  <label>Prompt ภาพ</label><textarea id=fp rows=4 ${lock?'disabled':''}>${esc(p.image_prompt)}</textarea><div style="margin-top:12px">${info}</div>
+  <label style="margin-top:18px">อัปโหลดภาพที่ได้</label><label class="btn sec" style="margin:0;cursor:pointer;color:var(--ink)">เลือกไฟล์ภาพ<input type=file hidden ${lock?'disabled':''} accept="image/png,image/jpeg,image/webp" onchange="up(this.files[0])"></label></div></div>`}
+ if(stepN===3){const okT=!!p.caption.trim(),okI=has,okH=!!p.hashtags.trim();
+  const ck=(ok,t,w)=>`<div class="ck ${ok?'y':w?'w':'n'}"><b>${ok?'✓':w?'!':'✕'}</b>${t}</div>`;
+  let act='';
+  if(['IMAGE_UPLOADED','REJECTED','FAILED'].includes(s))act=(s==='REJECTED'?'<p class=mut>แอดมินปฏิเสธโพสต์นี้ แก้ไขแล้วส่งอนุมัติอีกครั้ง</p>':s==='FAILED'?'<p class=mut>โพสต์ไม่สำเร็จ เช็กหน้า Facebook ก่อนว่าโพสต์ออกไปแล้วหรือไม่</p>':'')+`<button class=btn ${okT&&okI?'':'disabled'} onclick="act('submit','ส่งอนุมัติ')">ส่งอนุมัติ</button>`;
+  else if(s==='PENDING_APPROVAL')act=adm?`<p class=mut>ตรวจตัวอย่างแล้วเลือกผลการอนุมัติ</p><div class=row><button class="btn ok" onclick="act('approve','อนุมัติ')">อนุมัติ</button><button class="btn bad" onclick="act('reject','ปฏิเสธ')">ปฏิเสธ</button></div>`:'<p class=mut>ส่งอนุมัติแล้ว รอแอดมินตรวจสอบ</p>';
+  else if(s==='WAITING_FOR_IMAGE')act='<p class=mut>เพิ่มภาพที่ขั้นตอน 2 ก่อน</p>';else act='<p class=mut>โพสต์นี้ผ่านการอนุมัติแล้ว ไปต่อที่ขั้นตอน 4</p>';
+  body=`<div class=two><div class=fb><div class=fbh><i></i><div><b>เพจของคุณ</b><div class=mut>ตัวอย่างโพสต์</div></div></div><div class=fbt>${esc(p.caption)||'<span class=mut>ยังไม่มีข้อความ</span>'}${p.hashtags?`<div class=fbh2>${esc(p.hashtags)}</div>`:''}</div>
+  ${has?`<img src="/api/${b}/image?v=${p.version}" alt="">`:'<div class=ph style="border-radius:0">ยังไม่มีภาพ</div>'}</div>
+  <div><h3 style="margin-bottom:8px">รายการตรวจ</h3>${ck(okT,okT?'มีข้อความโพสต์':'ยังไม่มีข้อความ')}${ck(okI,okI?'มีภาพ':'ยังไม่มีภาพ')}${ck(okH,okH?'มีแฮชแท็ก':'ยังไม่มีแฮชแท็ก (ไม่บังคับ)',true)}<div style="margin-top:18px">${act}</div></div></div>`}
+ if(stepN===4){const ap=s==='APPROVED',sched=p.scheduled_at;
+  const tip=ap?'โพสต์นี้ได้รับอนุมัติแล้ว':s==='PUBLISHED'?'โพสต์ขึ้น Facebook เรียบร้อย':s==='PENDING_APPROVAL'?'ยังรอแอดมินอนุมัติ':'ยังไม่ได้รับอนุมัติ';
+  body=`<div class=one><div class=panel style="margin-bottom:16px"><div class=row style="justify-content:space-between"><b>${tip}</b>${st(s)}</div>${s==='PUBLISHED'&&p.fb_post_id?`<p class=mut style="margin:6px 0 0">รหัสโพสต์ Facebook: ${esc(p.fb_post_id)}</p>`:''}
+  ${!ap&&!lock?'<p class=mut style="margin:6px 0 0">ตั้งเวลาไว้ล่วงหน้าได้ แต่ระบบจะโพสต์เมื่อถึงเวลาก็ต่อเมื่อโพสต์ได้รับอนุมัติแล้ว</p>':''}${s==='FAILED'&&p.error?`<p class=mut style="margin:6px 0 0;color:var(--bad)">${esc(p.error)}</p>`:''}</div>
+  <div class=panel><h3>โพสต์ทันที</h3><p class=mut>เฉพาะแอดมิน และต้องอนุมัติแล้ว</p>${adm?`<button class=btn ${ap?'':'disabled'} onclick="act('publish','โพสต์')">โพสต์ขึ้น Facebook ตอนนี้</button>`:'<p class=mut>ให้แอดมินเป็นผู้กดโพสต์</p>'}</div>
+  <div class=panel><h3>ตั้งเวลาโพสต์</h3><p class=mut>เวลาประเทศไทย (UTC+7) · ระบบเช็กทุก 30 วินาที</p>
+  ${sched?`<p>ตั้งไว้: <b>${bkk(sched)}</b></p>`:'<p class=mut>ยังไม่ได้ตั้งเวลา</p>'}
+  <div class=row><input type=datetime-local id=sat style="width:auto;margin:0" ${lock?'disabled':''}><button class=btn ${lock?'disabled':''} onclick="setSched()">ตั้งเวลา</button>${sched?`<button class="btn bad" ${lock?'disabled':''} onclick="clrSched()">ยกเลิกเวลา</button>`:''}</div></div></div>`}
+ $('#pn').innerHTML=`<header><h2>โพสต์ ${n}</h2>${st(s)}<button class="btn sec sm cl" onclick="closeSheet()" aria-label="ปิด">ปิด</button></header><nav class=stps>${tabs}</nav><div class=bd>${body}</div>
+ <footer><button class="btn sec" ${stepN>1?'':'disabled'} onclick="goStep(${stepN-1})">ย้อนกลับ</button><span class=mut>ขั้นตอน ${stepN} จาก 4</span><button class="btn go" ${stepN<4?'':'disabled'} onclick="goStep(${stepN+1})">ถัดไป</button></footer>`;
+ $('#ov').classList.add('open');document.body.style.overflow='hidden';if(stepN===2&&SRC==='md')mdLoad()}
 function closeSheet(){$('#ov').classList.remove('open');document.body.style.overflow='';openN=0}
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')closeSheet()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
-const pb=()=>`campaigns/${C.id}/posts/${openN}`;
-async function saveP(){await J('PATCH',pb(),{caption:$('#fc').value,hashtags:$('#fh').value,image_prompt:$('#fp').value});toast('บันทึกแล้ว');view(C.id,openN)}
-async function up(f){if(!f)return;const fd=new FormData();fd.append('file',f);await api(pb()+'/image',{method:'POST',body:fd});toast('อัปโหลดภาพแล้ว');view(C.id,openN)}
-async function gen(b){b.disabled=true;b.textContent='กำลังสร้างภาพ…';try{await post(pb()+'/generate-image');toast('สร้างภาพแล้ว')}catch(e){}view(C.id,openN)}
-async function act(a,l){if(a==='publish'&&!confirm('โพสต์ขึ้น Facebook Page ตอนนี้?'))return;try{await post(pb()+'/'+a);toast(l+'แล้ว')}catch(e){}view(C.id,openN)}
+async function mdLoad(save){if(save)await flush();const r=await fetch('/api/'+pb()+'/md',{credentials:'same-origin'});const t=$('#mdt');if(t)t.value=await r.text()}
+function copyMd(){const t=$('#mdt');t.select();(navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).catch(()=>document.execCommand('copy')).finally(()=>toast('คัดลอกข้อความแล้ว'))}
+async function rewrite(b){await flush();b.disabled=true;b.textContent='กำลังเขียน…';try{await post(pb()+'/rewrite',{hint:$('#hint').value});toast('เขียนข้อความใหม่แล้ว')}catch(e){}view(C.id,openN,1)}
+async function up(f){if(!f)return;await flush();const fd=new FormData();fd.append('file',f);await api(pb()+'/image',{method:'POST',body:fd});toast('อัปโหลดภาพแล้ว');view(C.id,openN,2)}
+async function gen(b){await flush();b.disabled=true;b.textContent='กำลังสร้างภาพ…';try{await post(pb()+'/generate-image?source='+SRC);toast('สร้างภาพแล้ว')}catch(e){}view(C.id,openN,2)}
+async function act(a,l){if(a==='publish'&&!confirm('โพสต์ขึ้น Facebook Page ตอนนี้?'))return;try{await post(pb()+'/'+a);toast(l+'แล้ว')}catch(e){}view(C.id,openN,stepN)}
+async function setSched(){const v=$('#sat').value;if(!v){toast('เลือกวันและเวลาก่อน');return}try{await post(pb()+'/schedule',{at:v+':00+07:00'});toast('ตั้งเวลาแล้ว')}catch(e){}view(C.id,openN,4)}
+async function clrSched(){try{await post(pb()+'/schedule',{at:null});toast('ยกเลิกเวลาแล้ว')}catch(e){}view(C.id,openN,4)}
 /* ===== ตัวอย่างภาพ ===== */
 async function examples(){const [ex,conf]=await Promise.all([api('examples'),api('settings')]);const vis=!!conf.text.vision_model;
  app.innerHTML=`<h1>ตัวอย่างภาพ</h1><p class=lead>อัปโหลดภาพที่ชอบ ให้ AI อ่านสไตล์ แล้วนำไปใช้ตอนเขียนโพสต์และ prompt ภาพในทุกแคมเปญ</p>
@@ -201,8 +244,9 @@ function drawSet(){const sv=`<div style="margin-top:16px"><button class=btn oncl
  if(sub==='text')h=`<h2>ข้อความ AI</h2><p class=mut>โมเดลที่เขียนโพสต์ และอ่านสไตล์จากภาพตัวอย่าง (Ollama)</p><label>Ollama URL</label><input ${bind('text.url',S.text.url)}>
   <div class=g2><div><label>โมเดลเขียนโพสต์</label><input ${bind('text.model',S.text.model)} placeholder="qwen2.5:7b"></div><div><label>โมเดลอ่านภาพ</label><input ${bind('text.vision_model',S.text.vision_model)} placeholder="llava"></div></div>
   <label>คำสั่งหลัก (บุคลิกและกฎการเขียน)</label>${area('text.system',S.text.system,6)}${sv}`;
- if(sub==='image')h=`<h2>สร้างภาพ (API)</h2><p class=mut>รองรับ API แบบ OpenAI: เรียก {Base URL}/images/generations</p><div class=g2><div><label>Base URL</label><input ${bind('image.base_url',S.image.base_url)} placeholder="https://api.openai.com/v1"></div><div><label>โมเดล</label><input ${bind('image.model',S.image.model)}></div>
-  <div><label>API key${S.image.key_set?' (ตั้งไว้แล้ว เว้นว่างเพื่อใช้ค่าเดิม)':''}</label><input type=password autocomplete=off oninput="set('image.key',this.value)"></div><div><label>ขนาดภาพเริ่มต้น</label><input ${bind('image.size',S.image.size)}></div></div>${sv}`;
+ if(sub==='image'){const blk=(k,t,d,ph)=>`<div class=panel><h3>${t}</h3><p class=mut>${d}</p><div class=g2><div><label>Base URL</label><input ${bind(k+'.base_url',S[k].base_url)} placeholder="${ph}"></div><div><label>โมเดล</label><input ${bind(k+'.model',S[k].model)}></div>
+  <div><label>API key${S[k].key_set?' (ตั้งไว้แล้ว เว้นว่างเพื่อใช้ค่าเดิม)':''}</label><input type=password autocomplete=off oninput="set('${k}.key',this.value)"></div><div><label>ขนาดภาพเริ่มต้น</label><input ${bind(k+'.size',S[k].size)}></div></div></div>`;
+  h=`<h2>สร้างภาพ</h2><p class=mut>ตั้งได้ 2 แหล่ง ทั้งคู่ใช้ API แบบ OpenAI: เรียก {Base URL}/images/generations แล้วเลือกใช้ตอนสร้างภาพในขั้นตอนที่ 2</p>`+blk('image','API ภายนอก','เช่น OpenAI หรือบริการสร้างภาพที่รองรับรูปแบบเดียวกัน','https://api.openai.com/v1')+blk('image_local','AI ในเครื่อง','เซิร์ฟเวอร์สร้างภาพในเครือข่ายของคุณ (เช่น ComfyUI หรือ Stable Diffusion ที่เปิด API แบบ OpenAI)','http://192.168.1.50:8080/v1')+sv}
  if(sub==='styles')h=`<h2>สไตล์ภาพ</h2><p class=mut>ข้อความที่ต่อท้าย prompt ทุกภาพ พร้อม negative prompt และขนาด เลือกได้ตอนสร้างแคมเปญ</p>${S.styles.map((x,i)=>`<div class=panel><div class=g2><div><label>ชื่อสไตล์</label><input ${bind(`styles.${i}.name`,x.name)}></div><div><label>ขนาด</label><input ${bind(`styles.${i}.size`,x.size)}></div></div>
   <label>ต่อท้าย prompt</label>${area(`styles.${i}.suffix`,x.suffix,3)}<label>Negative prompt</label><input ${bind(`styles.${i}.negative`,x.negative)}><div style="margin-top:12px"><button class="btn bad sm" onclick="S.styles.splice(${i},1);drawSet()">ลบสไตล์นี้</button></div></div>`).join('')||'<div class=empty-state>ยังไม่มีสไตล์</div>'}
   <div class=row style="margin-top:12px"><button class="btn sec" onclick="S.styles.push({id:'s'+rid(),name:'สไตล์ใหม่',suffix:'',negative:'',size:'1024x1024'});drawSet()">เพิ่มสไตล์</button><button class=btn onclick="saveSet()">บันทึกการตั้งค่า</button></div>`;

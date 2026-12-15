@@ -101,3 +101,37 @@ def test_example_images_teach_the_ai(env, monkeypatch):
     u.post("/api/campaigns", json={"title": "T2", "posts": 1})
     assert "Pastel" not in seen["know"]
     assert a.delete(f"/api/examples/{eid}").status_code == 200
+
+
+def test_local_image_source_schedule_and_rewrite(env, monkeypatch):
+    app, calls = env
+    from app import imagegen, gemma, main, db
+    from datetime import datetime, timedelta, timezone
+    a, u = client(app, "boss", "bosspassword1"), client(app, "staff", "staffpassword1")
+    a.put("/api/settings", json={"image": {"base_url": "http://ext/v1", "model": "ext", "key": "K1"},
+                                 "image_local": {"base_url": "http://lan:8080/v1", "model": "sdxl", "key": "K2"}})
+    cf = u.get("/api/config").json()
+    assert cf["image_ready"] == {"api": True, "local": True} and "K1" not in u.get("/api/config").text
+    cid = u.post("/api/campaigns", json={"title": "T", "posts": 1}).json()["id"]
+    base = f"/api/campaigns/{cid}/posts/1"
+    used = []
+    monkeypatch.setattr(imagegen, "generate", lambda c, prompt, size: used.append(c["model"]) or png())
+    assert u.post(base + "/generate-image?source=local").status_code == 200
+    assert used == ["sdxl"] and u.post(base + "/generate-image?source=nope").status_code == 400
+    # rewrite replaces the text and voids approval
+    monkeypatch.setattr(gemma, "generate_posts", lambda *x: [dict(topic="t", image_prompt="p", caption="NEW", hashtags="#n")])
+    assert u.post(base + "/rewrite", json={"hint": "shorter"}).json()["caption"] == "NEW"
+    # schedule: validated; a time alone never publishes an unapproved post
+    soon = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+    assert u.post(base + "/schedule", json={"at": "2020-01-01T00:00:00Z"}).status_code == 400
+    assert u.post(base + "/schedule", json={"at": "2030-01-01T00:00"}).status_code == 400   # no timezone
+    assert u.post(base + "/schedule", json={"at": soon}).status_code == 200
+    u.post(base + "/submit")
+    past = (datetime.now(timezone.utc) - timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    c = db.conn(); c.execute("UPDATE posts SET scheduled_at=?", (past,)); c.commit()
+    main.run_due(c)
+    assert not calls                                         # still PENDING_APPROVAL: nothing posted
+    a.post(base + "/approve")
+    main.run_due(c); main.run_due(c)                          # due + approved: posted exactly once
+    assert len(calls) == 1
+    assert u.get(f"/api/campaigns/{cid}").json()["posts"][0]["status"] == "PUBLISHED"

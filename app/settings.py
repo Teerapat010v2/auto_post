@@ -29,7 +29,8 @@ class ImageAI(BaseModel):
 
 class Settings(BaseModel):
     text: TextAI = TextAI()
-    image: ImageAI = ImageAI()
+    image: ImageAI = ImageAI()            # external API
+    image_local: ImageAI = ImageAI()      # image server on this network (same wire format)
     styles: list[Style] = Field(default_factory=list, max_length=50)
     knowledge: list[Knowledge] = Field(default_factory=list, max_length=100)
     md_template: str = Field("", max_length=8000)
@@ -86,6 +87,8 @@ images/{post_id}.png
 {status}
 """
 
+IMG = ("image", "image_local")
+
 def load(c, with_key=False) -> dict:
     row = c.execute("SELECT value FROM settings WHERE key='all'").fetchone()
     s = Settings(**(json.loads(row["value"]) if row else {})).model_dump()
@@ -94,14 +97,16 @@ def load(c, with_key=False) -> dict:
     s["text"]["system"] = s["text"]["system"] or DEFAULT_SYSTEM
     s["md_template"] = s["md_template"] or DEFAULT_MD
     if not with_key:
-        s["image"]["key_set"] = bool(s["image"]["key"])
-        s["image"]["key"] = None   # secrets never go to the browser
+        for k in IMG:
+            s[k]["key_set"] = bool(s[k]["key"])
+            s[k]["key"] = None   # secrets never go to the browser
     return s
 
 def save(c, new: Settings):
     old = load(c, with_key=True)
     d = new.model_dump()
-    d["image"]["key"] = new.image.key or old["image"]["key"]
+    for k in IMG:
+        d[k]["key"] = getattr(new, k).key or old[k]["key"]
     c.execute("INSERT INTO settings(key,value) VALUES('all',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
               (json.dumps(d, ensure_ascii=False),))
 

@@ -1,4 +1,6 @@
-import io, os, time
+import io, os, threading, time
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
@@ -12,7 +14,13 @@ from pydantic import BaseModel
 from . import db, facebook, gemma, imagegen, settings as cfg
 from .setup import bootstrap, create_user
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(_):
+    if os.environ.get("SCHEDULER", "1") == "1":
+        threading.Thread(target=scheduler_loop, daemon=True).start()
+    yield
+
+app = FastAPI(lifespan=lifespan)
 bootstrap()
 ph = PasswordHasher()
 SESSION_AGE = 8 * 3600
@@ -247,13 +255,16 @@ async def upload_image(cid: str, n: int, file: UploadFile = File(...), u=Depends
     return {}
 
 @app.post("/api/campaigns/{cid}/posts/{n}/generate-image")
-def generate_image(cid: str, n: int, u=Depends(me)):
+def generate_image(cid: str, n: int, source: str = "api", u=Depends(me)):
+    if source not in ("api", "local"):
+        raise HTTPException(400, "source must be api or local")
     c = db.conn()
     camp, p = get_post(c, cid, n, u)
     conf = cfg.load(c, with_key=True)
     st = style_of(conf, camp)
+    ic = conf["image" if source == "api" else "image_local"]
     try:
-        data = imagegen.generate(conf["image"], full_prompt(p, st), st["size"] if st else conf["image"]["size"])
+        data = imagegen.generate(ic, full_prompt(p, st), st["size"] if st else ic["size"])
     except Exception as e:
         raise HTTPException(502, f"image AI failed: {e}")
     store_image(c, cid, n, p, data, u)
@@ -294,34 +305,107 @@ def reject(cid: str, n: int, u=Depends(admin)):
     c.commit()
     return {}
 
+def claim_and_publish(c, p, actor_id):
+    """Atomic claim: only an APPROVED, unchanged version can start publishing; a second caller gets None."""
+    cur = c.execute("UPDATE posts SET status='PUBLISHING' WHERE id=? AND status='APPROVED' AND approved_version=version", (p["id"],))
+    c.commit()
+    if not cur.rowcount:
+        return None, "not approved"
+    try:
+        fid = facebook.publish_photo(p["image_path"], f"{p['caption']}\n\n{p['hashtags']}")
+    except Exception as e:
+        # no auto-retry: Facebook may have posted despite the error; an admin must check the Page first
+        c.execute("UPDATE posts SET status='FAILED', error=?, scheduled_at=NULL WHERE id=?", (str(e)[:500], p["id"]))
+        db.audit(c, actor_id, "publish_fail", f"{p['campaign_id']}/{p['n']}")
+        c.commit()
+        return None, "publish failed"
+    c.execute("UPDATE posts SET status='PUBLISHED', fb_post_id=?, scheduled_at=NULL WHERE id=?", (fid, p["id"]))
+    db.audit(c, actor_id, "publish", f"{p['campaign_id']}/{p['n']} {fid}")
+    c.commit()
+    return fid, None
+
 @app.post("/api/campaigns/{cid}/posts/{n}/publish")
 def publish(cid: str, n: int, u=Depends(admin)):
     c = db.conn()
     _, p = get_post(c, cid, n, u)
-    # atomic claim: only an APPROVED, unchanged version can start publishing; double click -> 409
-    cur = c.execute("UPDATE posts SET status='PUBLISHING' WHERE id=? AND status='APPROVED' AND approved_version=version", (p["id"],))
-    c.commit()
-    if not cur.rowcount:
+    fid, err = claim_and_publish(c, p, u["id"])
+    if err == "not approved":
         raise HTTPException(409, "not approved")
-    try:
-        fid = facebook.publish_photo(p["image_path"], f"{p['caption']}\n\n{p['hashtags']}")
-    except Exception as e:
-        # no auto-retry: Facebook may have posted despite the error; admin must check the Page first
-        c.execute("UPDATE posts SET status='FAILED', error=? WHERE id=?", (str(e)[:500], p["id"]))
-        db.audit(c, u["id"], "publish_fail", f"{cid}/{n}")
-        c.commit()
+    if err:
         raise HTTPException(502, "publish failed; check the Page before retrying")
-    c.execute("UPDATE posts SET status='PUBLISHED', fb_post_id=? WHERE id=?", (fid, p["id"]))
-    db.audit(c, u["id"], "publish", f"{cid}/{n} {fid}")
-    c.commit()
     return {"fb_post_id": fid}
+
+# ---- scheduling: a time is not an approval; only APPROVED + unchanged posts ever go out ----
+class Sched(BaseModel):
+    at: str | None = None   # ISO-8601 with timezone, or null to clear
+
+@app.post("/api/campaigns/{cid}/posts/{n}/schedule")
+def schedule(cid: str, n: int, b: Sched, u=Depends(me)):
+    c = db.conn()
+    _, p = get_post(c, cid, n, u)
+    if p["status"] in LOCKED:
+        raise HTTPException(409, "post already publishing/published")
+    when = None
+    if b.at:
+        try:
+            t = datetime.fromisoformat(b.at.replace("Z", "+00:00"))
+            if t.tzinfo is None:
+                raise ValueError
+        except ValueError:
+            raise HTTPException(400, "bad time (need ISO-8601 with timezone)")
+        t = t.astimezone(timezone.utc)
+        now = datetime.now(timezone.utc)
+        if t < now - timedelta(minutes=1) or t > now + timedelta(days=365):
+            raise HTTPException(400, "time must be in the future (within 1 year)")
+        when = t.strftime("%Y-%m-%dT%H:%M:%SZ")
+    c.execute("UPDATE posts SET scheduled_at=? WHERE id=?", (when, p["id"]))
+    db.audit(c, u["id"], "schedule", f"{cid}/{n} {when}")
+    c.commit()
+    return {"scheduled_at": when}
+
+def run_due(c):
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for p in c.execute("SELECT * FROM posts WHERE status='APPROVED' AND scheduled_at IS NOT NULL AND scheduled_at<=?", (now,)).fetchall():
+        claim_and_publish(c, p, p["approved_by"])
+
+def scheduler_loop():
+    # shortcut: in-process polling; it only fires while the server is awake (free hosts sleep) - move to a cron/worker if that matters
+    while True:
+        try:
+            run_due(db.conn())
+        except Exception as e:
+            print("scheduler:", e, flush=True)
+        time.sleep(30)
+
+class Rewrite(BaseModel):
+    hint: str = ""
+
+@app.post("/api/campaigns/{cid}/posts/{n}/rewrite")
+def rewrite(cid: str, n: int, b: Rewrite, u=Depends(me)):
+    c = db.conn()
+    camp, p = get_post(c, cid, n, u)
+    conf = cfg.load(c)
+    st = style_of(conf, camp)
+    know = "\n\n".join(f"## {k['title']}\n{k['body']}" for k in conf["knowledge"] if k["on"])
+    refs = refs_text(c, camp["style_id"])
+    know += ("\n\n## Visual style references\n" + refs) if refs else ""
+    try:
+        new = gemma.generate_posts(camp["title"], f"{camp['objective']}. Topic of this post: {p['topic']}. {b.hint}".strip(), camp["audience"], 1,
+                                   conf["text"], know, f"{st['name']}: {st['suffix']}" if st else "")[0]
+    except Exception as e:
+        raise HTTPException(502, f"AI failed: {e}")
+    reset(c, p, caption=new["caption"], hashtags=new["hashtags"])
+    db.audit(c, u["id"], "rewrite", f"{cid}/{n}")
+    c.commit()
+    return {"caption": new["caption"], "hashtags": new["hashtags"]}
 
 # ---- settings ----
 @app.get("/api/config")
 def config(u=Depends(me)):
     conf = cfg.load(db.conn())
     return {"role": u["role"], "username": u["username"], "styles": [{"id": x["id"], "name": x["name"]} for x in conf["styles"]],
-            "image_ready": bool(conf["image"]["base_url"] and conf["image"]["model"])}
+            "image_ready": {k: bool(conf[n]["base_url"] and conf[n]["model"]) for k, n in (("api", "image"), ("local", "image_local"))},
+            "image_model": {"api": conf["image"]["model"], "local": conf["image_local"]["model"]}}
 
 @app.get("/api/settings")
 def get_settings(a=Depends(admin)):
