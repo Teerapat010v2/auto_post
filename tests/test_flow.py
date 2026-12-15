@@ -478,3 +478,65 @@ def test_auto_campaigns_run_when_due_and_repeat(env, monkeypatch):
         time.sleep(.1)
     assert r["status"] == "failed" and "ollama down" in r["error"]
     assert u.delete(f"/api/auto/{bad}").status_code == 200 and client(app, "boss", "bosspassword1").delete(f"/api/auto/{rep}").status_code == 200
+
+
+def test_facebook_exchange_saves_a_page_token_that_never_expires(env, monkeypatch):
+    import httpx
+    from app import facebook
+    app, _ = env
+    a, u = client(app, "boss", "bosspassword1"), client(app, "staff", "staffpassword1")
+    calls = []
+    def fake_get(url, params=None, **k):
+        calls.append(url.rsplit("/", 1)[-1])
+        j = {"oauth/access_token": {"access_token": "LONGUSER"},
+             "accounts": {"data": [{"id": "111", "name": "Other", "access_token": "TOK-OTHER"}, {"id": "222", "name": "Guru", "access_token": "PAGE-FOREVER"}]},
+             "debug_token": {"data": {"expires_at": 0, "is_valid": True, "scopes": ["pages_manage_posts"]}}}[("oauth/access_token" if "oauth" in url else calls[-1])]
+        assert (params.get("client_secret") == "SECRET99" or "debug_token" in url or params.get("access_token") in ("LONGUSER", "APPID|SECRET99"))
+        return httpx.Response(200, json=j, request=httpx.Request("GET", url))
+    monkeypatch.setattr(httpx, "get", fake_get)
+    body = {"app_id": "123", "app_secret": "SECRET99", "user_token": "U" * 30, "page_id": "222"}
+    assert u.post("/api/facebook/exchange", json=body).status_code == 403
+    assert a.post("/api/facebook/exchange", json={**body, "app_id": "abc"}).status_code == 422
+    r = a.post("/api/facebook/exchange", json=body)
+    assert r.status_code == 200 and r.json() == {"page_id": "222", "name": "Guru", "never_expires": True, "valid": True, "scopes": ["pages_manage_posts"]}
+    assert "PAGE-FOREVER" not in r.text and "SECRET99" not in a.get("/api/settings").text            # the token never goes back to the browser
+    assert facebook.creds() == ("222", "PAGE-FOREVER")                                                # but it is what posting uses
+    bad = a.post("/api/facebook/exchange", json={**body, "page_id": "999"})
+    assert bad.status_code == 502 and "Other (111), Guru (222)" in bad.json()["detail"] and "SECRET99" not in bad.text
+
+
+def test_update_status_and_apply_with_a_real_git_remote(tmp_path, monkeypatch):
+    import subprocess
+    from app import update
+    if not update.shutil.which("git"):
+        pytest.skip("git not installed")
+    g = lambda cwd, *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=cwd, check=True, capture_output=True, text=True).stdout
+    remote, mine, other = tmp_path / "remote.git", tmp_path / "mine", tmp_path / "other"
+    g(tmp_path, "init", "-q", "--bare", "-b", "main", str(remote))
+    g(tmp_path, "clone", "-q", str(remote), str(mine)); (mine / "requirements.txt").write_text("")
+    g(mine, "add", "."); g(mine, "commit", "-qm", "first"); g(mine, "push", "-q", "origin", "HEAD:main"); g(mine, "branch", "-u", "origin/main")
+    monkeypatch.setattr(update, "ROOT", mine)
+    s = update.status()
+    assert s["ok"] and s["behind"] == 0 and s["subject"] == "first"
+    g(tmp_path, "clone", "-q", str(remote), str(other)); (other / "new.txt").write_text("x")
+    g(other, "add", "."); g(other, "commit", "-qm", "second change"); g(other, "push", "-q", "origin", "HEAD:main")
+    s = update.status()
+    assert s["behind"] == 1 and s["incoming"] == ["second change"] and not s["dirty"]
+    monkeypatch.delenv("AIC_LAUNCHER", raising=False)
+    r = update.apply()
+    assert r["restarting"] is False and (mine / "new.txt").exists() and update.status()["behind"] == 0       # no launcher: pulled, no self-kill
+    (mine / "requirements.txt").write_text("local edit"); (other / "requirements.txt").write_text("remote edit")
+    g(other, "add", "."); g(other, "commit", "-qm", "third"); g(other, "push", "-q", "origin", "HEAD:main")
+    assert update.status()["dirty"]
+    with pytest.raises(RuntimeError):
+        update.apply()                                                                                       # local edits: refused, nothing lost
+    assert (mine / "requirements.txt").read_text() == "local edit"
+    monkeypatch.setattr(update, "ROOT", tmp_path / "nogit"); (tmp_path / "nogit").mkdir()
+    assert update.status() == {"ok": False, "why": "no-repo"}
+
+
+def test_update_endpoint_is_admin_only(env):
+    app, _ = env
+    a, u = client(app, "boss", "bosspassword1"), client(app, "staff", "staffpassword1")
+    assert u.get("/api/update").status_code == 403 and u.post("/api/update").status_code == 403
+    assert a.get("/api/update").status_code == 200

@@ -13,7 +13,7 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from PIL import Image
 from pydantic import BaseModel, Field
 
-from . import backup, db, facebook, gemma, imagegen, relay, settings as cfg
+from . import backup, db, facebook, update, gemma, imagegen, relay, settings as cfg
 from .setup import bootstrap, create_user
 
 @asynccontextmanager
@@ -610,6 +610,41 @@ def relay_result(jid: str, b: RelayRes, request: Request):
 class FBCheck(BaseModel):
     page_id: str = ""
     token: str = ""     # blank = use the saved token
+
+class FBExchange(BaseModel):
+    app_id: str = Field(min_length=1, max_length=40, pattern=r"^\d+$")
+    app_secret: str = Field(min_length=8, max_length=100)
+    user_token: str = Field(min_length=20, max_length=1000)
+    page_id: str = Field("", max_length=40, pattern=r"^\d*$")
+
+@app.post("/api/facebook/exchange")
+def facebook_exchange(b: FBExchange, a=Depends(admin)):
+    """Turns a short-lived token into the Page's non-expiring token and saves it. Nothing secret is returned or stored except that Page token."""
+    try:
+        r = facebook.exchange(b.app_id.strip(), b.app_secret.strip(), b.user_token.strip(), b.page_id.strip()
+                              or cfg.load(db.conn())["facebook"]["page_id"] or os.environ.get("FB_PAGE_ID", ""))
+    except Exception as e:
+        raise HTTPException(502, f"Facebook failed: {e}")
+    c = db.conn()
+    cfg.set_facebook(c, r["page_id"], r.pop("token"))
+    db.audit(c, a["id"], "fb_exchange", r["page_id"]); c.commit()
+    return r
+
+@app.get("/api/update")
+def update_status(a=Depends(admin)):
+    try:
+        return update.status()
+    except Exception as e:
+        return {"ok": True, "error": str(e)[:300]}
+
+@app.post("/api/update")
+def update_apply(a=Depends(admin)):
+    try:
+        r = update.apply()
+    except Exception as e:
+        raise HTTPException(502, f"update failed: {e}")
+    db.audit(db.conn(), a["id"], "update", "restart" if r["restarting"] else "pulled")
+    return r
 
 @app.post("/api/facebook/check")
 def facebook_check(b: FBCheck, a=Depends(admin)):

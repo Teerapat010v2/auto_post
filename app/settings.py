@@ -133,6 +133,12 @@ def save(c, new: Settings):
     c.execute("INSERT INTO settings(key,value) VALUES('all',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
               (json.dumps(d, ensure_ascii=False),))
 
+def set_facebook(c, page_id, token):
+    row = c.execute("SELECT value FROM settings WHERE key='all'").fetchone()
+    d = json.loads(row["value"]) if row else {}
+    d.setdefault("facebook", {}).update(page_id=page_id, key=token)
+    c.execute("INSERT INTO settings(key,value) VALUES('all',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps(d, ensure_ascii=False),))
+
 class _Safe(dict):
     def __missing__(self, k): return ""
 

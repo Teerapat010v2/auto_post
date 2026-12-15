@@ -1,4 +1,8 @@
 @echo off
 cd /d "%~dp0"
-where py >nul 2>nul && (py start.py) || (python start.py)
+set PYX=python
+where py >nul 2>nul && set PYX=py
+:again
+%PYX% start.py
+if errorlevel 75 (set AIC_RESTART=1& goto again)
 pause

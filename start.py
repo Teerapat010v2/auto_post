@@ -36,5 +36,8 @@ print(f"\nเปิดแล้ว\n  เครื่องนี้:        htt
 for ip in sorted(ips):
     print(f"  เครื่องอื่นใน LAN: http://{ip}:{PORT}   (ถ้า Windows ถามเรื่องไฟร์วอลล์ กด Allow เฉพาะ Private)")
 print("\nปิดหน้าต่างนี้เพื่อหยุดโปรแกรม\n")
-webbrowser.open(f"http://127.0.0.1:{PORT}")
-run("-m", "uvicorn", "app.main:app", "--env-file", ".env", "--host", "0.0.0.0", "--port", str(PORT))
+if not os.environ.get("AIC_RESTART"):
+    webbrowser.open(f"http://127.0.0.1:{PORT}")
+rc = subprocess.run([str(PY), "-m", "uvicorn", "app.main:app", "--env-file", ".env", "--host", "0.0.0.0", "--port", str(PORT)],
+                    env={**os.environ, "AIC_LAUNCHER": "start"}).returncode
+sys.exit(rc)       # 75 = the Update button asked for a restart: start.cmd runs us again
