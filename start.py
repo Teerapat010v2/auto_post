@@ -14,9 +14,10 @@ def free_port(p):
                 return q
     return p
 
-PORT = free_port(int("0" + os.environ.get("PORT", "8123")) or 8123)
-if PORT != int(os.environ.get("PORT", 8123) or 8123):
-    print(f"พอร์ต {os.environ.get('PORT', 8123)} ถูกใช้อยู่ ใช้พอร์ต {PORT} แทน")
+BASE = int(os.environ.get("PORT") or 8123)
+PORT = free_port(BASE)
+if PORT != BASE:
+    print(f"พอร์ต {BASE} ถูกใช้อยู่ ใช้พอร์ต {PORT} แทน")
 PY = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 def run(*a, **k):
