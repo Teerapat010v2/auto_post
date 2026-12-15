@@ -341,3 +341,18 @@ def test_generate_posts_parses_poster_fields(monkeypatch):
     assert (r["headline"], r["subline"], r["points"], r["offer"]) == ("H", "S", "a\nb", "O") and '"headline"' in seen["prompt"]
     gemma.generate_posts("T", "o", "a", 1, cfg)
     assert '"headline"' not in seen["prompt"]                            # off: the model is not asked for poster text
+
+
+def test_vision_falls_back_to_text_model_and_explains_failure(monkeypatch):
+    import httpx
+    from app import gemma, relay
+    sent = {}
+    def fake(url, **k):
+        sent["model"] = k["json"]["model"]
+        return httpx.Response(200 if sent["model"] != "bad" else 400, json={"message": {"content": " flat photo "}}, request=httpx.Request("POST", url))
+    monkeypatch.setattr(relay, "post", fake)
+    assert gemma.describe_image({"url": "http://x", "model": "gemma", "vision_model": ""}, b"i") == "flat photo" and sent["model"] == "gemma"
+    gemma.describe_image({"url": "http://x", "model": "gemma", "vision_model": "vl"}, b"i")
+    assert sent["model"] == "vl"                                          # an explicit vision model still wins
+    with pytest.raises(RuntimeError, match="could not read the image"):
+        gemma.describe_image({"url": "http://x", "model": "bad", "vision_model": ""}, b"i")

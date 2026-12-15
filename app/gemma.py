@@ -53,10 +53,10 @@ STYLE_Q = ("Describe the visual style of this image for an image-generation prom
 
 def describe_image(text_cfg, data: bytes) -> str:
     import base64
-    if not text_cfg.get("vision_model"):
-        raise RuntimeError("vision model not set (Settings > Text AI > vision model)")
+    model = text_cfg.get("vision_model") or pick_model(text_cfg)   # blank: try the text model, many (gemma, qwen-vl, llava) read images
     r = relay.post(text_cfg["url"].rstrip("/") + "/api/chat", timeout=600, json={
-        "model": text_cfg["vision_model"], "stream": False,
+        "model": model, "stream": False,
         "messages": [{"role": "user", "content": STYLE_Q, "images": [base64.b64encode(data).decode()]}]})
-    r.raise_for_status()
+    if r.status_code >= 400:
+        raise RuntimeError(f"model '{model}' could not read the image: {r.text[:200]} (set a vision model in Settings > Text AI, e.g. ollama pull qwen2.5vl:7b)")
     return r.json()["message"]["content"].strip()[:1500]
