@@ -18,6 +18,7 @@ from .setup import bootstrap, create_user
 
 @asynccontextmanager
 async def lifespan(_):
+    recover_stuck()
     if os.environ.get("SCHEDULER", "1") == "1":
         threading.Thread(target=scheduler_loop, daemon=True).start()
     yield
@@ -388,15 +389,34 @@ def schedule(cid: str, n: int, b: Sched, u=Depends(me)):
         if t < now - timedelta(minutes=1) or t > now + timedelta(days=365):
             raise HTTPException(400, "time must be in the future (within 1 year)")
         when = t.strftime("%Y-%m-%dT%H:%M:%SZ")
-    c.execute("UPDATE posts SET scheduled_at=? WHERE id=?", (when, p["id"]))
+    c.execute("UPDATE posts SET scheduled_at=?, error=CASE WHEN status='APPROVED' THEN NULL ELSE error END WHERE id=?", (when, p["id"]))
     db.audit(c, u["id"], "schedule", f"{cid}/{n} {when}")
     c.commit()
     return {"scheduled_at": when}
 
+MISSED_AFTER = timedelta(minutes=30)   # a schedule this late is not posted: a late promo on a public Page is worse than none
+
 def run_due(c):
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    for p in c.execute("SELECT * FROM posts WHERE status='APPROVED' AND scheduled_at IS NOT NULL AND scheduled_at<=?", (now,)).fetchall():
+    now = datetime.now(timezone.utc)
+    for p in c.execute("SELECT * FROM posts WHERE status='APPROVED' AND scheduled_at IS NOT NULL AND scheduled_at<=?",
+                       (now.strftime("%Y-%m-%dT%H:%M:%SZ"),)).fetchall():
+        due = datetime.strptime(p["scheduled_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        if now - due > MISSED_AFTER:
+            c.execute("UPDATE posts SET scheduled_at=NULL, error=? WHERE id=? AND status='APPROVED'",
+                      (f"พลาดเวลาที่ตั้งไว้ ({(due + timedelta(hours=7)).strftime('%d/%m %H:%M')} เวลาไทย) ระบบไม่โพสต์ย้อนหลัง ตั้งเวลาใหม่หรือกดโพสต์ทันที", p["id"]))
+            c.commit()
+            continue
         claim_and_publish(c, p, p["approved_by"])
+
+def recover_stuck():
+    """A process that died mid-publish leaves PUBLISHING forever (locked: no edit/schedule/delete). At boot nothing is in flight."""
+    c = db.conn()
+    n = c.execute("UPDATE posts SET status='FAILED', scheduled_at=NULL, error=? WHERE status='PUBLISHING'",
+                  ("ระบบถูกรีสตาร์ตระหว่างโพสต์ ตรวจที่เพจ Facebook ก่อนว่าโพสต์ออกแล้วหรือไม่ แล้วค่อยส่งอนุมัติใหม่",)).rowcount
+    c.commit()
+    if n:
+        print(f"recovered {n} post(s) left PUBLISHING", flush=True)
+    return n
 
 def scheduler_loop():
     # shortcut: in-process polling; it only fires while the server is awake (free hosts sleep) - move to a cron/worker if that matters

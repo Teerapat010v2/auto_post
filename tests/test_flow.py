@@ -227,3 +227,50 @@ def test_edit_and_delete_campaign(env):
     assert u.delete(f"/api/campaigns/{c2}").status_code == 409                    # mid-publish: refuse
     r = u.get("/", headers={"Accept-Encoding": "gzip"})
     assert r.headers.get("content-encoding") == "gzip"
+
+
+def test_schedule_safety_missed_stuck_and_fb_errors(env, monkeypatch):
+    app, calls = env
+    from datetime import datetime, timedelta, timezone
+    import httpx
+    from app import db, main, facebook
+    a = client(app, "boss", "bosspassword1")
+    cid = a.post("/api/campaigns", json={"title": "T", "posts": 3}).json()["id"]
+    for n in (1, 2, 3):
+        b = f"/api/campaigns/{cid}/posts/{n}"
+        a.post(b + "/image", files={"file": ("x.png", png())}); a.post(b + "/submit"); a.post(b + "/approve")
+    c = db.conn()
+    ago = lambda m: (datetime.now(timezone.utc) - timedelta(minutes=m)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    c.execute("UPDATE posts SET scheduled_at=? WHERE campaign_id=? AND n=1", (ago(120), cid))   # 2h late: missed
+    c.execute("UPDATE posts SET scheduled_at=? WHERE campaign_id=? AND n=2", (ago(5), cid))     # 5 min late: still goes
+    c.commit()
+    main.run_due(c)
+    p = {r["n"]: r for r in c.execute("SELECT * FROM posts WHERE campaign_id=?", (cid,))}
+    assert p[1]["status"] == "APPROVED" and p[1]["scheduled_at"] is None and "พลาดเวลา" in p[1]["error"]
+    assert p[2]["status"] == "PUBLISHED" and len(calls) == 1
+    # re-scheduling clears the "missed" note; a never-scheduled approved post is untouched
+    future = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+    assert a.post(f"/api/campaigns/{cid}/posts/1/schedule", json={"at": future}).status_code == 200
+    assert a.get(f"/api/campaigns/{cid}").json()["posts"][0]["error"] is None
+    assert p[3]["status"] == "APPROVED"
+    # a crash mid-publish no longer locks the post forever
+    c.execute("UPDATE posts SET status='PUBLISHING' WHERE campaign_id=? AND n=3", (cid,)); c.commit()
+    assert a.patch(f"/api/campaigns/{cid}/posts/3", json={"caption": "x"}).status_code == 409
+    assert main.recover_stuck() == 1
+    st = a.get(f"/api/campaigns/{cid}").json()["posts"][2]
+    assert st["status"] == "FAILED" and "รีสตาร์ต" in st["error"]
+    assert a.patch(f"/api/campaigns/{cid}/posts/3", json={"caption": "x"}).status_code == 200
+
+
+def test_publish_photo_surfaces_meta_error(tmp_path, monkeypatch):
+    import httpx
+    from app import facebook
+    class R:
+        status_code = 400
+        def json(self): return {"error": {"message": "Error validating access token: Session has expired TOK123"}}
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: R())
+    monkeypatch.setattr(facebook, "creds", lambda: ("1", "TOK123"))
+    img = tmp_path / "i.png"; img.write_bytes(png())
+    with pytest.raises(RuntimeError) as e:
+        facebook.publish_photo(str(img), "cap")
+    assert "Session has expired" in str(e.value) and "TOK123" not in str(e.value)    # Meta's reason shown, token scrubbed

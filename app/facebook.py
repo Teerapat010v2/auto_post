@@ -31,5 +31,6 @@ def publish_photo(image_path, caption):
     with open(image_path, "rb") as f:
         r = httpx.post(f"{GRAPH}/{page}/photos", timeout=120,
                        data={"message": caption, "access_token": token}, files={"source": f})
-    r.raise_for_status()
+    if r.status_code >= 400:
+        raise RuntimeError(_err(r, token))      # Meta's own reason (expired token, missing permission...), token scrubbed
     return r.json()["id"]
