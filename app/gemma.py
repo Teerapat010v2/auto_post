@@ -26,7 +26,7 @@ Visual style: {style}"""
 
 def generate_posts(title, objective, audience, n, text_cfg, knowledge="", style=""):
     """The model only returns data; the backend validates it. It never runs commands."""
-    k = f"Background knowledge (use it, do not contradict it):\n{knowledge}\n\n" if knowledge else ""
+    k = f"Extra instructions and knowledge (follow them, do not contradict them):\n{knowledge}\n\n" if knowledge else ""
     r = relay.post(text_cfg["url"].rstrip("/") + "/api/chat", timeout=600, json={
         "model": pick_model(text_cfg), "stream": False, "format": "json",
         "messages": [{"role": "user", "content": PROMPT.format(system=text_cfg["system"], knowledge=k, n=n, title=title,
