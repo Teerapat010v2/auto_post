@@ -2,7 +2,7 @@ import io, os, time
 from pathlib import Path
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
-from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from itsdangerous import BadSignature, URLSafeTimedSerializer
@@ -109,11 +109,15 @@ def own_campaign(c, cid, u):
 def style_of(conf, camp):
     return next((x for x in conf["styles"] if x["id"] == camp["style_id"]), None)
 
+def refs_text(c, style_id=""):
+    rows = c.execute("SELECT name,description FROM examples WHERE on_=1 AND description!='' AND (style_id='' OR style_id=?)", (style_id,))
+    return "\n".join(f"- {r['name']}: {r['description']}" for r in rows)
+
 def post_md(c, camp, p):
     conf = cfg.load(c)
     st = style_of(conf, camp) or {"name": "", "suffix": "", "negative": "", "size": conf["image"]["size"]}
     return cfg.render_md(conf["md_template"], campaign_id=camp["id"], post_id=f"POST-{p['n']:02d}", objective=camp["objective"],
-                         audience=camp["audience"], style=st["name"], image_prompt=full_prompt(p, st), size=st["size"],
+                         audience=camp["audience"], style=st["name"], image_prompt=full_prompt(p, st), size=st["size"], references=refs_text(c, camp["style_id"]),
                          negative=st["negative"], caption=p["caption"], hashtags=p["hashtags"], status=p["status"], topic=p["topic"])
 
 def full_prompt(p, st):
@@ -127,6 +131,8 @@ def new_campaign(b: NewCampaign, u=Depends(me)):
     conf = cfg.load(c)
     st = next((x for x in conf["styles"] if x["id"] == b.style_id), None)
     know = "\n\n".join(f"## {k['title']}\n{k['body']}" for k in conf["knowledge"] if k["on"])
+    refs = refs_text(c, b.style_id)
+    know = know + ("\n\n## Visual style references (from example images)\n" + refs if refs else "")
     try:
         items = gemma.generate_posts(b.title, b.objective, b.audience, b.posts, conf["text"], know,
                                      f"{st['name']}: {st['suffix']}" if st else "")
@@ -323,5 +329,75 @@ def put_settings(b: cfg.Settings, a=Depends(admin)):
     db.audit(c, a["id"], "settings")
     c.commit()
     return {}
+
+# ---- example images the AI learns style from ----
+def ex_row(c, eid):
+    r = c.execute("SELECT * FROM examples WHERE id=?", (eid,)).fetchone()
+    if not r:
+        raise HTTPException(404)
+    return r
+
+@app.get("/api/examples")
+def list_examples(a=Depends(admin)):
+    return [{"id": r["id"], "name": r["name"], "description": r["description"], "style_id": r["style_id"], "on": bool(r["on_"])}
+            for r in db.conn().execute("SELECT * FROM examples ORDER BY id DESC")]
+
+@app.post("/api/examples")
+async def add_example(file: UploadFile = File(...), name: str = Form(""), style_id: str = Form(""), a=Depends(admin)):
+    data = await file.read(MAX_IMG + 1)
+    if len(data) > MAX_IMG:
+        raise HTTPException(413, "image too large")
+    try:
+        img = Image.open(io.BytesIO(data)); img.verify()
+    except Exception:
+        raise HTTPException(400, "not an image")
+    ext = FORMATS.get(img.format)
+    if not ext:
+        raise HTTPException(400, "PNG/JPG/WEBP only")
+    c = db.conn()
+    d = db.DATA / "examples"; d.mkdir(parents=True, exist_ok=True)
+    cur = c.execute("INSERT INTO examples(name,style_id,path) VALUES(?,?,'')", (name[:80] or "ตัวอย่าง", style_id[:40]))
+    path = d / f"{cur.lastrowid}.{ext}"
+    path.write_bytes(data)
+    c.execute("UPDATE examples SET path=? WHERE id=?", (str(path), cur.lastrowid))
+    db.audit(c, a["id"], "example_add", str(cur.lastrowid))
+    c.commit()
+    return {"id": cur.lastrowid}
+
+class ExEdit(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    style_id: str | None = None
+    on: bool | None = None
+
+@app.patch("/api/examples/{eid}")
+def edit_example(eid: int, b: ExEdit, a=Depends(admin)):
+    c = db.conn(); ex_row(c, eid)
+    for col, v in (("name", b.name), ("description", b.description), ("style_id", b.style_id), ("on_", None if b.on is None else int(b.on))):
+        if v is not None:
+            c.execute(f"UPDATE examples SET {col}=? WHERE id=?", (v[:1500] if isinstance(v, str) else v, eid))
+    c.commit()
+    return {}
+
+@app.delete("/api/examples/{eid}")
+def del_example(eid: int, a=Depends(admin)):
+    c = db.conn(); r = ex_row(c, eid)
+    Path(r["path"]).unlink(missing_ok=True)
+    c.execute("DELETE FROM examples WHERE id=?", (eid,)); c.commit()
+    return {}
+
+@app.get("/api/examples/{eid}/image")
+def example_image(eid: int, a=Depends(admin)):
+    return FileResponse(ex_row(db.conn(), eid)["path"])
+
+@app.post("/api/examples/{eid}/analyze")
+def analyze_example(eid: int, a=Depends(admin)):
+    c = db.conn(); r = ex_row(c, eid)
+    try:
+        text = gemma.describe_image(cfg.load(c)["text"], Path(r["path"]).read_bytes())
+    except Exception as e:
+        raise HTTPException(502, f"vision AI failed: {e}")
+    c.execute("UPDATE examples SET description=? WHERE id=?", (text, eid)); c.commit()
+    return {"description": text}
 
 app.mount("/", StaticFiles(directory=Path(__file__).parent.parent / "static", html=True), name="static")

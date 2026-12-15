@@ -80,3 +80,24 @@ def test_settings_style_knowledge_and_image_api(env, monkeypatch):
     assert u.post(f"/api/campaigns/{cid}/posts/1/generate-image").status_code == 200
     assert got["prompt"] == "a cup. neon glow" and got["c"]["key"] == "SECRET"
     assert u.get(f"/api/campaigns/{cid}").json()["posts"][0]["status"] == "IMAGE_UPLOADED"
+
+
+def test_example_images_teach_the_ai(env, monkeypatch):
+    app, _ = env
+    from app import gemma
+    a, u = client(app, "boss", "bosspassword1"), client(app, "staff", "staffpassword1")
+    assert u.post("/api/examples", files={"file": ("x.png", png())}).status_code == 403
+    assert a.post("/api/examples", files={"file": ("x.png", b"junk")}).status_code == 400
+    eid = a.post("/api/examples", files={"file": ("x.png", png())}, data={"name": "Pastel"}).json()["id"]
+    monkeypatch.setattr(gemma, "describe_image", lambda tc, data: "soft pastel palette, flat light")
+    assert a.post(f"/api/examples/{eid}/analyze").json()["description"].startswith("soft pastel")
+    seen = {}
+    monkeypatch.setattr(gemma, "generate_posts", lambda t, o, au, n, tc, know, style: seen.update(know=know) or [
+        dict(topic="t", image_prompt="p", caption="c", hashtags="#a") for _ in range(n)])
+    cid = u.post("/api/campaigns", json={"title": "T", "posts": 1}).json()["id"]
+    assert "Pastel: soft pastel palette" in seen["know"]
+    assert "soft pastel palette" in u.get(f"/api/campaigns/{cid}/posts/1/md").text
+    a.patch(f"/api/examples/{eid}", json={"on": False})
+    u.post("/api/campaigns", json={"title": "T2", "posts": 1})
+    assert "Pastel" not in seen["know"]
+    assert a.delete(f"/api/examples/{eid}").status_code == 200

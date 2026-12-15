@@ -19,6 +19,7 @@ class TextAI(BaseModel):
     url: str = ""
     model: str = ""
     system: str = Field("", max_length=4000)
+    vision_model: str = ""      # Ollama vision model (e.g. llava, qwen2.5vl) used to describe example images
 
 class ImageAI(BaseModel):
     base_url: str = ""          # OpenAI-compatible: POST {base_url}/images/generations
@@ -53,6 +54,10 @@ Platform: Facebook
 ## Style
 
 {style}
+
+## Reference Style (learned from example images)
+
+{references}
 
 ## Image Prompt
 
