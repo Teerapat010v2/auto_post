@@ -135,3 +135,32 @@ def test_local_image_source_schedule_and_rewrite(env, monkeypatch):
     main.run_due(c); main.run_due(c)                          # due + approved: posted exactly once
     assert len(calls) == 1
     assert u.get(f"/api/campaigns/{cid}").json()["posts"][0]["status"] == "PUBLISHED"
+
+
+def test_relay_hands_ai_calls_to_worker(env, monkeypatch):
+    app, _ = env
+    import threading, json as j
+    from app import relay
+    from fastapi.testclient import TestClient
+    monkeypatch.setenv("RELAY_TOKEN", "relay-secret-1")
+    c = TestClient(app)
+    assert c.get("/api/relay/next").status_code == 401
+    assert c.get("/api/relay/next", headers={"x-relay-token": "nope"}).status_code == 401
+    assert c.post("/api/relay/result/x", json={"status": 200, "text": "{}"}).status_code == 401
+    assert c.post("/api/relay/result/x", headers={"x-relay-token": "relay-secret-1"}, json={"status": 200, "text": "{}"}).json() == {"ok": False}
+    seen = {}
+    def worker():                              # what worker.py does, minus the network
+        job = relay.next_job(5)
+        seen.update(job)
+        relay.finish(job["id"], 200, j.dumps({"message": {"content": "hi"}}))
+    relay.next_job(0.01)                       # a worker polling marks itself connected
+    assert relay.connected()
+    t = threading.Thread(target=worker); t.start()
+    r = relay.post("http://127.0.0.1:11434/api/chat", json={"model": "m"}, timeout=5)
+    t.join()
+    assert r.json()["message"]["content"] == "hi" and seen["url"].endswith("/api/chat") and seen["json"] == {"model": "m"}
+    monkeypatch.setenv("SITE", "http://x")
+    import worker
+    assert worker.allowed("http://127.0.0.1:11434/api/chat") and worker.allowed("http://localhost:8080/v1/images/generations")
+    assert not worker.allowed("http://192.168.1.5:11434/api/chat") and not worker.allowed("http://127.0.0.1:11434/api/delete")
+    assert not worker.allowed("file:///etc/passwd")

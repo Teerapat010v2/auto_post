@@ -1,5 +1,6 @@
 import base64
 import httpx
+from . import relay
 
 MAX = 12 * 1024 * 1024
 
@@ -8,7 +9,7 @@ def generate(cfg: dict, prompt: str, size: str) -> bytes:
     if not (cfg["base_url"] and cfg["model"]):
         raise RuntimeError("image API not configured (Settings > Image API)")
     h = {"Authorization": f"Bearer {cfg['key']}"} if cfg.get("key") else {}
-    r = httpx.post(cfg["base_url"].rstrip("/") + "/images/generations", headers=h, timeout=300,
+    r = relay.post(cfg["base_url"].rstrip("/") + "/images/generations", headers=h, timeout=300,
                    json={"model": cfg["model"], "prompt": prompt, "size": size, "n": 1})
     r.raise_for_status()
     d = r.json()["data"][0]

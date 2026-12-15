@@ -11,7 +11,7 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from PIL import Image
 from pydantic import BaseModel
 
-from . import db, facebook, gemma, imagegen, settings as cfg
+from . import db, facebook, gemma, imagegen, relay, settings as cfg
 from .setup import bootstrap, create_user
 
 @asynccontextmanager
@@ -399,13 +399,32 @@ def rewrite(cid: str, n: int, b: Rewrite, u=Depends(me)):
     c.commit()
     return {"caption": new["caption"], "hashtags": new["hashtags"]}
 
+# ---- AI relay (worker on the AI machine, token auth, no session) ----
+@app.get("/api/relay/next")
+def relay_next(request: Request):
+    if not relay.token_ok(request.headers.get("x-relay-token", "")):
+        raise HTTPException(401)
+    job = relay.next_job()
+    return job if job else Response(status_code=204)
+
+class RelayRes(BaseModel):
+    status: int
+    text: str
+
+@app.post("/api/relay/result/{jid}")
+def relay_result(jid: str, b: RelayRes, request: Request):
+    if not relay.token_ok(request.headers.get("x-relay-token", "")):
+        raise HTTPException(401)
+    return {"ok": relay.finish(jid, b.status, b.text)}
+
 # ---- settings ----
 @app.get("/api/config")
 def config(u=Depends(me)):
     conf = cfg.load(db.conn())
     return {"role": u["role"], "username": u["username"], "styles": [{"id": x["id"], "name": x["name"]} for x in conf["styles"]],
             "image_ready": {k: bool(conf[n]["base_url"] and conf[n]["model"]) for k, n in (("api", "image"), ("local", "image_local"))},
-            "image_model": {"api": conf["image"]["model"], "local": conf["image_local"]["model"]}}
+            "image_model": {"api": conf["image"]["model"], "local": conf["image_local"]["model"]},
+            "relay": relay.connected()}
 
 @app.get("/api/settings")
 def get_settings(a=Depends(admin)):

@@ -1,5 +1,6 @@
 import json
 import httpx
+from . import relay
 
 PROMPT = """{system}
 
@@ -16,7 +17,7 @@ def generate_posts(title, objective, audience, n, text_cfg, knowledge="", style=
     if not text_cfg["model"]:
         raise RuntimeError("text model not set (Settings > Text AI)")
     k = f"Background knowledge (use it, do not contradict it):\n{knowledge}\n\n" if knowledge else ""
-    r = httpx.post(text_cfg["url"].rstrip("/") + "/api/chat", timeout=600, json={
+    r = relay.post(text_cfg["url"].rstrip("/") + "/api/chat", timeout=600, json={
         "model": text_cfg["model"], "stream": False, "format": "json",
         "messages": [{"role": "user", "content": PROMPT.format(system=text_cfg["system"], knowledge=k, n=n, title=title,
                                                                objective=objective, audience=audience, style=style or "any")}]})
@@ -34,7 +35,7 @@ def describe_image(text_cfg, data: bytes) -> str:
     import base64
     if not text_cfg.get("vision_model"):
         raise RuntimeError("vision model not set (Settings > Text AI > vision model)")
-    r = httpx.post(text_cfg["url"].rstrip("/") + "/api/chat", timeout=600, json={
+    r = relay.post(text_cfg["url"].rstrip("/") + "/api/chat", timeout=600, json={
         "model": text_cfg["vision_model"], "stream": False,
         "messages": [{"role": "user", "content": STYLE_Q, "images": [base64.b64encode(data).decode()]}]})
     r.raise_for_status()

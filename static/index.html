@@ -244,7 +244,7 @@ const bind=(path,v)=>`value="${esc(v)}" oninput="set('${path}',this.value)"`;
 const area=(path,v,r=4)=>`<textarea rows=${r} oninput="set('${path}',this.value)">${esc(v)}</textarea>`;
 const rid=()=>Math.random().toString(36).slice(2,9);
 function drawSet(){const sv=`<div style="margin-top:16px"><button class=btn onclick="saveSet()">บันทึกการตั้งค่า</button></div>`;let h='';
- if(sub==='text')h=`<h2>ข้อความ AI</h2><p class=mut>โมเดลที่เขียนโพสต์ และอ่านสไตล์จากภาพตัวอย่าง (Ollama)</p><label>Ollama URL</label><input ${bind('text.url',S.text.url)}>
+ if(sub==='text')h=`<h2>ข้อความ AI</h2><p class=mut>โมเดลที่เขียนโพสต์ และอ่านสไตล์จากภาพตัวอย่าง (Ollama)</p><div class=notice style="margin-bottom:14px">เครื่อง AI (worker): <b>${CF.relay?'เชื่อมต่ออยู่ — ที่อยู่ด้านล่างคือที่อยู่ที่ worker มองเห็น เช่น http://127.0.0.1:11434':'ไม่ได้เชื่อมต่อ — ระบบจะเรียก Ollama ตรงจากเซิร์ฟเวอร์'}</b></div><label>Ollama URL</label><input ${bind('text.url',S.text.url)}>
   <div class=g2><div><label>โมเดลเขียนโพสต์</label><input ${bind('text.model',S.text.model)} placeholder="qwen2.5:7b"></div><div><label>โมเดลอ่านภาพ</label><input ${bind('text.vision_model',S.text.vision_model)} placeholder="llava"></div></div>
   <label>คำสั่งหลัก (บุคลิกและกฎการเขียน)</label>${area('text.system',S.text.system,6)}${sv}`;
  if(sub==='image'){const blk=(k,t,d,ph)=>`<div class=panel><h3>${t}</h3><p class=mut>${d}</p><div class=g2><div><label>Base URL</label><input ${bind(k+'.base_url',S[k].base_url)} placeholder="${ph}"></div><div><label>โมเดล</label><input ${bind(k+'.model',S[k].model)}></div>
