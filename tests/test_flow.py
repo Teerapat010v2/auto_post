@@ -433,3 +433,48 @@ def test_cloud_backup_survives_a_wiped_disk(tmp_path, monkeypatch):
     s3.list_objects_v2 = lambda Bucket, Prefix, **k: {"Contents": [{"Key": "ai-content/../../escape.txt"}]}
     (disk2 / "app.db").unlink(); assert backup.restore(s3) == 0 and not (tmp_path / "escape.txt").exists()   # keys cannot leave the data folder
     backup._sent.clear()
+
+
+def test_auto_campaigns_run_when_due_and_repeat(env, monkeypatch):
+    import json, time
+    from datetime import datetime, timedelta, timezone
+    from app import db, gemma, main
+    app, _ = env
+    a, u = client(app, "boss", "bosspassword1"), client(app, "staff", "staffpassword1")
+    seen = {}
+    monkeypatch.setattr(gemma, "generate_posts", lambda t, o, au, n, tc, know, style, poster=False: seen.update(title=t) or [
+        dict(topic="t", image_prompt="p", caption="c", hashtags="#a") for _ in range(n)])
+    monkeypatch.setattr(gemma, "suggest_title", lambda tc, o, au, know, taken, today: "AI-NAMED " + str(len(taken)))
+    soon = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+    body = {"title": "", "posts": 1, "objective": "x", "run_at": soon}
+    assert u.post("/api/auto", json={**body, "run_at": "2020-01-01T00:00:00+07:00"}).status_code == 400       # past
+    assert u.post("/api/auto", json={**body, "run_at": "2030-01-01T00:00:00"}).status_code == 400            # no timezone
+    assert u.post("/api/auto", json={**body, "repeat": "hourly"}).status_code == 400
+    one = u.post("/api/auto", json=body).json()["id"]                           # blank title: the AI names it
+    rep = u.post("/api/auto", json={**body, "title": "My own", "repeat": "daily"}).json()["id"]
+    assert [x["id"] for x in u.get("/api/auto").json()] == [one, rep] and a.get("/api/auto").status_code == 200
+    c = db.conn(); main.run_auto_due(c); time.sleep(.3)
+    assert c.execute("SELECT status FROM auto_campaigns WHERE id=?", (one,)).fetchone()[0] == "pending"     # not due yet
+    past = (datetime.now(timezone.utc) - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    c.execute("UPDATE auto_campaigns SET run_at=?", (past,)); c.commit()
+    main.run_auto_due(c)
+    for _ in range(50):
+        rows = {r["id"]: r for r in c.execute("SELECT * FROM auto_campaigns")}
+        if rows[one]["status"] == "done" and rows[rep]["status"] == "pending" and rows[rep]["campaign_id"]:
+            break
+        time.sleep(.1)
+    assert rows[one]["status"] == "done" and rows[one]["campaign_id"]
+    titles = {r["id"]: r["title"] for r in c.execute("SELECT id,title FROM campaigns")}
+    assert sorted(titles.values()) == ["AI-NAMED 0", "My own"] or sorted(titles.values()) == ["AI-NAMED 1", "My own"]
+    assert rows[rep]["status"] == "pending" and rows[rep]["run_at"] > past and rows[rep]["error"] == ""    # daily job moved to the future
+    assert u.get(f"/api/campaigns/{rows[one]['campaign_id']}").status_code == 200                           # owned by the scheduling user
+    monkeypatch.setattr(gemma, "suggest_title", lambda *x: (_ for _ in ()).throw(RuntimeError("ollama down")))
+    bad = u.post("/api/auto", json=body).json()["id"]
+    c.execute("UPDATE auto_campaigns SET run_at=? WHERE id=?", (past, bad)); c.commit(); main.run_auto_due(c)
+    for _ in range(50):
+        r = c.execute("SELECT * FROM auto_campaigns WHERE id=?", (bad,)).fetchone()
+        if r["status"] != "running" and r["status"] != "pending":
+            break
+        time.sleep(.1)
+    assert r["status"] == "failed" and "ollama down" in r["error"]
+    assert u.delete(f"/api/auto/{bad}").status_code == 200 and client(app, "boss", "bosspassword1").delete(f"/api/auto/{rep}").status_code == 200

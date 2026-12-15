@@ -1,4 +1,4 @@
-import io, os, shutil, threading, time
+import io, json, os, shutil, threading, time
 import httpx
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -19,6 +19,7 @@ from .setup import bootstrap, create_user
 @asynccontextmanager
 async def lifespan(_):
     recover_stuck()
+    db.conn().execute("UPDATE auto_campaigns SET status='pending' WHERE status='running'").connection.commit()   # killed mid-run: try again
     if os.environ.get("SCHEDULER", "1") == "1":
         threading.Thread(target=scheduler_loop, daemon=True).start()
     if backup.enabled():
@@ -182,9 +183,12 @@ def full_prompt(p, st, poster=None, extra=""):
 
 @app.post("/api/campaigns")
 def new_campaign(b: NewCampaign, u=Depends(me)):
+    return {"id": make_campaign(db.conn(), u, b)}
+
+def make_campaign(c, u, b: NewCampaign) -> str:
+    """Shared by the form and the auto-schedule. A blank title means: the AI names it."""
     if not 1 <= b.posts <= 31:
         raise HTTPException(400, "posts must be 1-31")
-    c = db.conn()
     conf = cfg.load(c)
     st = next((x for x in conf["styles"] if x["id"] == b.style_id), None)
     know = "\n\n".join(f"## {k['title']}\n{k['body']}" for k in conf["knowledge"] if k["on"])
@@ -194,7 +198,9 @@ def new_campaign(b: NewCampaign, u=Depends(me)):
     vis = visual_text(b.note, picked)
     know = know + ("\n\n## Visual requirements (every image_prompt must follow them)\n" + vis if vis else "")
     try:
-        items = gemma.generate_posts(b.title, b.objective, b.audience, b.posts, conf["text"], know,
+        title = b.title.strip() or gemma.suggest_title(conf["text"], b.objective, b.audience, know,
+                                                     [r[0] for r in c.execute("SELECT title FROM campaigns ORDER BY created, id")], time.strftime("%Y-%m-%d"))
+        items = gemma.generate_posts(title, b.objective, b.audience, b.posts, conf["text"], know,
                                      f"{st['name']}: {st['suffix']}" if st else "", conf["poster"]["on"])
     except Exception as e:
         raise HTTPException(502, f"AI failed: {e}")
@@ -202,13 +208,13 @@ def new_campaign(b: NewCampaign, u=Depends(me)):
     n = max([int(r[0][-4:]) for r in c.execute("SELECT id FROM campaigns WHERE id LIKE ?", (f"CAM-{year}-%",))] + [0]) + 1   # not COUNT: deleting a campaign must not recycle a live id
     cid = f"CAM-{year}-{n:04d}"
     c.execute("INSERT INTO campaigns(id,title,objective,audience,style_id,owner_id,note,asset_ids) VALUES(?,?,?,?,?,?,?,?)",
-              (cid, b.title, b.objective, b.audience, st["id"] if st else "", u["id"], b.note.strip(), ",".join(str(r["id"]) for r in picked)))
+              (cid, title, b.objective, b.audience, st["id"] if st else "", u["id"], b.note.strip(), ",".join(str(r["id"]) for r in picked)))
     for i, p in enumerate(items, 1):
         c.execute("INSERT INTO posts(campaign_id,n,topic,image_prompt,caption,hashtags,headline,subline,points,offer,status) VALUES(?,?,?,?,?,?,?,?,?,?,'WAITING_FOR_IMAGE')",
                   (cid, i, p["topic"], p["image_prompt"], p["caption"], p["hashtags"], *(p.get(k, "") for k in ("headline", "subline", "points", "offer"))))
     db.audit(c, u["id"], "campaign_create", cid)
     c.commit()
-    return {"id": cid}
+    return cid
 
 @app.get("/api/campaigns")
 def list_campaigns(u=Depends(me)):
@@ -476,11 +482,81 @@ def recover_stuck():
         print(f"recovered {n} post(s) left PUBLISHING", flush=True)
     return n
 
+class NewAuto(NewCampaign):
+    run_at: str                    # ISO-8601 with timezone
+    repeat: str = ""               # "", "daily", "weekly"
+
+STEP = {"daily": timedelta(days=1), "weekly": timedelta(days=7)}
+
+def utc_text(t): return t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+@app.post("/api/auto")
+def add_auto(b: NewAuto, u=Depends(me)):
+    if b.repeat not in ("", *STEP):
+        raise HTTPException(400, "repeat must be empty, daily or weekly")
+    if not 1 <= b.posts <= 31:
+        raise HTTPException(400, "posts must be 1-31")
+    try:
+        t = datetime.fromisoformat(b.run_at.replace("Z", "+00:00"))
+        if t.tzinfo is None:
+            raise ValueError
+    except ValueError:
+        raise HTTPException(400, "bad time (need ISO-8601 with timezone)")
+    now = datetime.now(timezone.utc)
+    if t.astimezone(timezone.utc) < now - timedelta(minutes=1) or t > now + timedelta(days=365):
+        raise HTTPException(400, "time must be in the future (within 1 year)")
+    c = db.conn()
+    spec = b.model_dump(exclude={"run_at", "repeat"})
+    cur = c.execute("INSERT INTO auto_campaigns(owner_id,spec,run_at,repeat) VALUES(?,?,?,?)", (u["id"], json.dumps(spec, ensure_ascii=False), utc_text(t), b.repeat))
+    db.audit(c, u["id"], "auto_add", str(cur.lastrowid)); c.commit()
+    return {"id": cur.lastrowid}
+
+@app.get("/api/auto")
+def list_auto(u=Depends(me)):
+    q = "SELECT * FROM auto_campaigns" + ("" if u["role"] == "admin" else " WHERE owner_id=%d" % u["id"])
+    return [{"id": r["id"], "title": json.loads(r["spec"])["title"], "run_at": r["run_at"], "repeat": r["repeat"], "status": r["status"],
+             "error": r["error"], "campaign_id": r["campaign_id"]} for r in db.conn().execute(q + " ORDER BY run_at")]
+
+@app.delete("/api/auto/{aid}")
+def del_auto(aid: int, u=Depends(me)):
+    c = db.conn()
+    r = c.execute("SELECT * FROM auto_campaigns WHERE id=?", (aid,)).fetchone()
+    if not r or (u["role"] != "admin" and r["owner_id"] != u["id"]):
+        raise HTTPException(404)
+    c.execute("DELETE FROM auto_campaigns WHERE id=?", (aid,)); c.commit()
+    return {}
+
+def run_auto_job(aid):
+    c = db.conn()
+    r = c.execute("SELECT * FROM auto_campaigns WHERE id=?", (aid,)).fetchone()
+    try:
+        owner = c.execute("SELECT * FROM users WHERE id=?", (r["owner_id"],)).fetchone()
+        cid = make_campaign(c, dict(owner), NewCampaign(**json.loads(r["spec"])))
+        err = ""
+    except Exception as e:
+        cid, err = "", str(getattr(e, "detail", e))[:300]
+    t = datetime.strptime(r["run_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    if r["repeat"]:       # next run in the future (a long downtime does not create a pile of campaigns)
+        while t <= datetime.now(timezone.utc):
+            t += STEP[r["repeat"]]
+        c.execute("UPDATE auto_campaigns SET status='pending', run_at=?, error=?, campaign_id=? WHERE id=?", (utc_text(t), err, cid or r["campaign_id"], aid))
+    else:
+        c.execute("UPDATE auto_campaigns SET status=?, error=?, campaign_id=? WHERE id=?", ("failed" if err else "done", err, cid, aid))
+    c.commit()
+
+def run_auto_due(c):
+    now = utc_text(datetime.now(timezone.utc))
+    for r in c.execute("SELECT id FROM auto_campaigns WHERE status='pending' AND run_at<=?", (now,)).fetchall():
+        if c.execute("UPDATE auto_campaigns SET status='running' WHERE id=? AND status='pending'", (r["id"],)).rowcount:
+            c.commit()
+            threading.Thread(target=run_auto_job, args=(r["id"],), daemon=True).start()     # AI can take minutes: never block the post publisher
+
 def scheduler_loop():
     # shortcut: in-process polling; it only fires while the server is awake (free hosts sleep) - move to a cron/worker if that matters
     while True:
         try:
             run_due(db.conn())
+            run_auto_due(db.conn())
         except Exception as e:
             print("scheduler:", e, flush=True)
         time.sleep(30)

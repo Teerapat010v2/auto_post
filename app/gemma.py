@@ -48,6 +48,21 @@ def generate_posts(title, objective, audience, n, text_cfg, knowledge="", style=
     return out
 
 
+def suggest_title(text_cfg, objective, audience, knowledge, taken, today):
+    """A short Thai campaign title for 'let the AI name it'; avoids titles already used."""
+    k = f"Knowledge about the page:\n{knowledge}\n\n" if knowledge else ""
+    msg = (f"{text_cfg['system']}\n\n{k}Return ONLY JSON: {{\"title\":\"\"}}\n"
+           f"Think of the title for the next content campaign of this Facebook page: Thai, specific, at most 60 characters, no quotes.\n"
+           f"Today: {today}\nObjective: {objective or 'not given, choose a useful topic for the page'}\nAudience: {audience or 'general'}\n"
+           f"Titles already used (do not repeat or paraphrase them): {'; '.join(taken[-30:]) or 'none'}")
+    r = relay.post(text_cfg["url"].rstrip("/") + "/api/chat", timeout=300, json={
+        "model": pick_model(text_cfg), "stream": False, "format": "json", "messages": [{"role": "user", "content": msg}]})
+    r.raise_for_status()
+    t = str(json.loads(r.json()["message"]["content"]).get("title", "")).strip()[:80]
+    if not t:
+        raise ValueError("model returned no title")
+    return t
+
 STYLE_Q = ("Describe the visual style of this image for an image-generation prompt, in English, 3-5 short sentences: "
            "color palette, lighting, composition, mood, medium/technique. No brand names, no reading of text.")
 
