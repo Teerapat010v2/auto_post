@@ -2,6 +2,16 @@ import json
 import httpx
 from . import relay
 
+def pick_model(cfg):
+    """Model left blank = first model Ollama has installed, so a fresh install works without settings."""
+    if cfg["model"]:
+        return cfg["model"]
+    names = [m["name"] for m in httpx.get(cfg["url"].rstrip("/") + "/api/tags", timeout=8).json().get("models", [])]
+    names = [n for n in names if "embed" not in n]
+    if not names:
+        raise RuntimeError("no model installed in Ollama (run: ollama pull qwen2.5:7b)")
+    return names[0]
+
 PROMPT = """{system}
 
 {knowledge}Return ONLY JSON:
@@ -14,11 +24,9 @@ Visual style: {style}"""
 
 def generate_posts(title, objective, audience, n, text_cfg, knowledge="", style=""):
     """The model only returns data; the backend validates it. It never runs commands."""
-    if not text_cfg["model"]:
-        raise RuntimeError("text model not set (Settings > Text AI)")
     k = f"Background knowledge (use it, do not contradict it):\n{knowledge}\n\n" if knowledge else ""
     r = relay.post(text_cfg["url"].rstrip("/") + "/api/chat", timeout=600, json={
-        "model": text_cfg["model"], "stream": False, "format": "json",
+        "model": pick_model(text_cfg), "stream": False, "format": "json",
         "messages": [{"role": "user", "content": PROMPT.format(system=text_cfg["system"], knowledge=k, n=n, title=title,
                                                                objective=objective, audience=audience, style=style or "any")}]})
     r.raise_for_status()

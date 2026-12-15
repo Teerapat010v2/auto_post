@@ -1,0 +1,40 @@
+"""One-click start: double-click start.cmd. First run installs, asks for the admin password once, then opens the site.
+Needs Python 3 and Ollama already installed on this PC."""
+import getpass, os, secrets, socket, subprocess, sys, venv, webbrowser
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+os.chdir(ROOT)
+PORT = int(os.environ.get("PORT", 8123))
+PY = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+def run(*a, **k):
+    return subprocess.run([str(PY), *a], check=True, **k)
+
+if not PY.exists():
+    print("ติดตั้งครั้งแรก (1-2 นาที)...")
+    venv.create(".venv", with_pip=True)
+run("-m", "pip", "install", "-q", "-r", "requirements.txt")
+
+if not Path(".env").exists():
+    Path(".env").write_text(f"APP_SECRET={secrets.token_urlsafe(36)}\nOLLAMA_URL=http://127.0.0.1:11434\nCOOKIE_SECURE=0\n", encoding="utf-8")
+
+has_user = subprocess.run([str(PY), "-c", "import sqlite3,sys;from app.db import DATA;sys.exit(0 if (DATA/'app.db').exists() and sqlite3.connect(DATA/'app.db').execute('select 1 from users').fetchone() else 1)"],
+                          capture_output=True).returncode == 0
+if not has_user and not os.environ.get("ADMIN_PASSWORD"):
+    print("\nตั้งบัญชีผู้ดูแล (ครั้งเดียว) รหัสผ่านอย่างน้อย 10 ตัว")
+    name = input("ชื่อผู้ใช้ [admin]: ").strip() or "admin"
+    while True:
+        pw = getpass.getpass("รหัสผ่าน: ")
+        if len(pw) >= 10 and pw == getpass.getpass("พิมพ์รหัสผ่านซ้ำ: "):
+            break
+        print("รหัสผ่านสั้นไป หรือสองครั้งไม่ตรงกัน ลองใหม่")
+    run("-c", "import sys;from app.setup import create_user;create_user(sys.argv[1],sys.argv[2],'admin')", name, pw)
+
+ips = {i[4][0] for i in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)} - {"127.0.0.1"}
+print(f"\nเปิดแล้ว\n  เครื่องนี้:        http://127.0.0.1:{PORT}")
+for ip in sorted(ips):
+    print(f"  เครื่องอื่นใน LAN: http://{ip}:{PORT}   (ถ้า Windows ถามเรื่องไฟร์วอลล์ กด Allow เฉพาะ Private)")
+print("\nปิดหน้าต่างนี้เพื่อหยุดโปรแกรม\n")
+webbrowser.open(f"http://127.0.0.1:{PORT}")
+run("-m", "uvicorn", "app.main:app", "--env-file", ".env", "--host", "0.0.0.0", "--port", str(PORT))

@@ -211,6 +211,11 @@ function openPost(n,step){openN=n;const p=curP();stepN=step||defStep(p.status);c
  <footer><button class="btn sec" ${stepN>1?'':'disabled'} onclick="goStep(${stepN-1})">ย้อนกลับ</button><span class=mut>ขั้นตอน ${stepN} จาก 4</span><button class="btn go" ${stepN<4?'':'disabled'} onclick="goStep(${stepN+1})">ถัดไป</button></footer>`;
  $('#ov').classList.add('open');document.body.style.overflow='hidden';$('.stp.on').scrollIntoView({inline:'center',block:'nearest'});if(stepN===2&&SRC==='md')mdLoad()}
 async function setSrc(k){await flush();SRC=k;openPost(openN,2)}
+async function chkOllama(b){const m=$('#ollamaMsg');m.textContent='กำลังตรวจสอบ…';
+ try{const r=await api('ollama/models?url='+encodeURIComponent(S.text.url||''));const L=r.models||[];
+  $('#mdl').innerHTML=L.map(x=>`<option value="${esc(x)}">`).join('');
+  m.textContent=L.length?'เชื่อมต่อสำเร็จ พบโมเดล: '+L.join(', '):'เชื่อมต่อได้ แต่ยังไม่มีโมเดลติดตั้ง (รัน ollama pull qwen2.5:7b)'}
+ catch(e){m.textContent=''}}
 function closeSheet(){$('#ov').classList.remove('open');document.body.style.overflow='';openN=0}
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')closeSheet()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 async function mdLoad(save){if(save)await flush();const r=await fetch('/api/'+pb()+'/md',{credentials:'same-origin'});const t=$('#mdt');if(t)t.value=await r.text()}
@@ -244,8 +249,9 @@ const bind=(path,v)=>`value="${esc(v)}" oninput="set('${path}',this.value)"`;
 const area=(path,v,r=4)=>`<textarea rows=${r} oninput="set('${path}',this.value)">${esc(v)}</textarea>`;
 const rid=()=>Math.random().toString(36).slice(2,9);
 function drawSet(){const sv=`<div style="margin-top:16px"><button class=btn onclick="saveSet()">บันทึกการตั้งค่า</button></div>`;let h='';
- if(sub==='text')h=`<h2>ข้อความ AI</h2><p class=mut>โมเดลที่เขียนโพสต์ และอ่านสไตล์จากภาพตัวอย่าง (Ollama)</p><div class=notice style="margin-bottom:14px">เครื่อง AI (worker): <b>${CF.relay?'เชื่อมต่ออยู่ — ที่อยู่ด้านล่างคือที่อยู่ที่ worker มองเห็น เช่น http://127.0.0.1:11434':'ไม่ได้เชื่อมต่อ — ระบบจะเรียก Ollama ตรงจากเซิร์ฟเวอร์'}</b></div><label>Ollama URL</label><input ${bind('text.url',S.text.url)}>
-  <div class=g2><div><label>โมเดลเขียนโพสต์</label><input ${bind('text.model',S.text.model)} placeholder="qwen2.5:7b"></div><div><label>โมเดลอ่านภาพ</label><input ${bind('text.vision_model',S.text.vision_model)} placeholder="llava"></div></div>
+ if(sub==='text')h=`<h2>ข้อความ AI</h2><p class=mut>โมเดลที่เขียนโพสต์ และอ่านสไตล์จากภาพตัวอย่าง (Ollama)</p>${CF.relay?`<div class=notice style="margin-bottom:14px">เครื่อง AI (worker): <b>เชื่อมต่ออยู่ — ที่อยู่ด้านล่างคือที่อยู่ที่ worker มองเห็น เช่น http://127.0.0.1:11434</b></div>`:''}<label>Ollama URL</label><input ${bind('text.url',S.text.url)}>
+  <div class=row style="margin:10px 0 4px"><button class="btn sec" onclick="chkOllama(this)">ตรวจสอบการเชื่อมต่อและดึงรายชื่อโมเดล</button><span id=ollamaMsg class=mut></span></div><datalist id=mdl></datalist>
+  <div class=g2><div><label>โมเดลเขียนโพสต์ (เว้นว่าง = ใช้โมเดลแรกที่ติดตั้งไว้)</label><input list=mdl ${bind('text.model',S.text.model)} placeholder="qwen2.5:7b"></div><div><label>โมเดลอ่านภาพ (ไม่บังคับ)</label><input list=mdl ${bind('text.vision_model',S.text.vision_model)} placeholder="llava"></div></div>
   <label>คำสั่งหลัก (บุคลิกและกฎการเขียน)</label>${area('text.system',S.text.system,6)}${sv}`;
  if(sub==='image'){const blk=(k,t,d,ph)=>`<div class=panel><h3>${t}</h3><p class=mut>${d}</p><div class=g2><div><label>Base URL</label><input ${bind(k+'.base_url',S[k].base_url)} placeholder="${ph}"></div><div><label>โมเดล</label><input ${bind(k+'.model',S[k].model)}></div>
   <div><label>API key${S[k].key_set?' (ตั้งไว้แล้ว เว้นว่างเพื่อใช้ค่าเดิม)':''}</label><input type=password autocomplete=off oninput="set('${k}.key',this.value)"></div><div><label>ขนาดภาพเริ่มต้น</label><input ${bind(k+'.size',S[k].size)}></div></div></div>`;

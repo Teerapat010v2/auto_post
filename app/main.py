@@ -1,4 +1,5 @@
 import io, os, threading, time
+import httpx
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -416,6 +417,16 @@ def relay_result(jid: str, b: RelayRes, request: Request):
     if not relay.token_ok(request.headers.get("x-relay-token", "")):
         raise HTTPException(401)
     return {"ok": relay.finish(jid, b.status, b.text)}
+
+@app.get("/api/ollama/models")
+def ollama_models(url: str = "", a=Depends(admin)):
+    base = (url or cfg.load(db.conn())["text"]["url"]).rstrip("/")
+    try:
+        r = httpx.get(base + "/api/tags", timeout=8)
+        r.raise_for_status()
+        return {"models": [m["name"] for m in r.json().get("models", [])]}
+    except Exception as e:
+        raise HTTPException(502, f"AI failed: cannot reach Ollama at {base} ({type(e).__name__})")
 
 # ---- settings ----
 @app.get("/api/config")
