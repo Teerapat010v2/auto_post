@@ -1,6 +1,7 @@
 """AI relay: a web host that cannot reach the AI machine hands each AI call to a worker running there.
 The worker connects OUT to this server (token auth), so no port is opened on the AI machine."""
-import hmac, os, queue, threading, time, uuid
+import hmac, ipaddress, os, queue, threading, time, uuid
+from urllib.parse import urlparse
 import httpx
 
 _q: "queue.Queue[dict]" = queue.Queue()
@@ -15,9 +16,17 @@ def token_ok(t: str) -> bool:
 def connected() -> bool:
     return time.time() - _seen[0] < 30
 
+def _on_ai_machine(url) -> bool:
+    """Only loopback/LAN targets need the worker; a public API (OpenAI, ...) is reachable from here and the worker refuses it."""
+    h = urlparse(url).hostname or ""
+    try:
+        return ipaddress.ip_address(h).is_private
+    except ValueError:
+        return h == "localhost"
+
 def post(url, json, headers=None, timeout=300) -> httpx.Response:
     """Same as httpx.post, but goes through the worker while one is connected."""
-    if not connected():
+    if not connected() or not _on_ai_machine(url):
         return httpx.post(url, json=json, headers=headers, timeout=timeout)
     jid, ev = uuid.uuid4().hex, threading.Event()
     _wait[jid] = [ev, None]

@@ -289,3 +289,16 @@ def test_settings_validation_is_specific_and_facebook_ids_are_trimmed(env):
     d = r.json()["detail"][0]
     assert r.status_code == 422 and d["loc"][-3:] == ["knowledge", 0, "body"] and d["ctx"]["max_length"] == 12000   # what errText() turns into "Prompt ชุดที่ 1 > ข้อความ prompt ยาวเกิน 12000"
     assert a.put("/api/settings", json={"knowledge": [{"id": "k1", "title": "t", "body": "x" * 12000}], "text": {"system": "s" * 8000}}).status_code == 200
+
+
+def test_relay_only_carries_local_targets(monkeypatch):
+    import time, httpx
+    from app import relay
+    relay._seen[0] = time.time()                       # a worker/bridge is connected
+    sent = []
+    monkeypatch.setattr(httpx, "post", lambda url, **k: sent.append(url) or httpx.Response(200, json={}, request=httpx.Request("POST", url)))
+    relay.post("https://api.openai.com/v1/images/generations", json={}, timeout=5)      # public API: straight from the server
+    assert sent == ["https://api.openai.com/v1/images/generations"] and relay._q.empty()
+    assert relay._on_ai_machine("http://127.0.0.1:11434/api/chat") and relay._on_ai_machine("http://localhost:11434/x") and relay._on_ai_machine("http://192.168.1.20:8000/v1")
+    assert not relay._on_ai_machine("https://example.com/v1") and not relay._on_ai_machine("http://8.8.8.8/x")
+    relay._seen[0] = 0.0
