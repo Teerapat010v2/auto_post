@@ -278,3 +278,14 @@ def test_publish_photo_surfaces_meta_error(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError) as e:
         facebook.publish_photo(str(img), "cap")
     assert "Session has expired" in str(e.value) and "TOK123" not in str(e.value)    # Meta's reason shown, token scrubbed
+
+
+def test_settings_validation_is_specific_and_facebook_ids_are_trimmed(env):
+    app, _ = env
+    a = client(app, "boss", "bosspassword1")
+    assert a.put("/api/settings", json={"facebook": {"page_id": " 12345\n", "key": " TOK \n"}}).status_code == 200
+    assert a.get("/api/settings").json()["facebook"]["page_id"] == "12345"                 # pasted whitespace no longer rejects the form
+    r = a.put("/api/settings", json={"knowledge": [{"id": "k1", "title": "t", "body": "x" * 12001}]})
+    d = r.json()["detail"][0]
+    assert r.status_code == 422 and d["loc"][-3:] == ["knowledge", 0, "body"] and d["ctx"]["max_length"] == 12000   # what errText() turns into "Prompt ชุดที่ 1 > ข้อความ prompt ยาวเกิน 12000"
+    assert a.put("/api/settings", json={"knowledge": [{"id": "k1", "title": "t", "body": "x" * 12000}], "text": {"system": "s" * 8000}}).status_code == 200

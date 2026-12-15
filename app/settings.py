@@ -1,6 +1,6 @@
 """Everything the admin can tune lives here: AI models, image API, styles, knowledge, .md template."""
 import json, os
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 class Style(BaseModel):
     id: str = Field(max_length=40)
@@ -12,13 +12,13 @@ class Style(BaseModel):
 class Knowledge(BaseModel):
     id: str = Field(max_length=40)
     title: str = Field(max_length=120)
-    body: str = Field("", max_length=4000)
+    body: str = Field("", max_length=12000)
     on: bool = True
 
 class TextAI(BaseModel):
     url: str = ""
     model: str = ""
-    system: str = Field("", max_length=4000)
+    system: str = Field("", max_length=8000)
     vision_model: str = ""      # Ollama vision model (e.g. llava, qwen2.5vl) used to describe example images
 
 class ImageAI(BaseModel):
@@ -28,6 +28,7 @@ class ImageAI(BaseModel):
     size: str = Field("1024x1024", pattern=r"^\d{3,4}x\d{3,4}$")
 
 class FB(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)    # pasted ids/tokens often carry a trailing space or newline
     page_id: str = Field("", max_length=64, pattern=r"^\d*$")
     key: str | None = None      # Page access token; same keep-if-blank rule as the image keys
 

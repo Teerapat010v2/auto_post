@@ -146,7 +146,16 @@ let CF=null,S=null,tab='camp',sub='text',C=null,openN=0,t0;
 const ERRTH={'bad credentials':'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง','locked, try later':'ล็อกอินผิดหลายครั้ง ลองใหม่ภายหลัง','password too short':'รหัสผ่านต้องยาวอย่างน้อย 10 ตัวอักษร','not an image':'ไฟล์นี้ไม่ใช่ภาพ','PNG/JPG/WEBP only':'รองรับเฉพาะ PNG, JPG, WEBP','image too large':'ไฟล์ภาพใหญ่เกินไป','needs image and caption first':'ต้องมีภาพและข้อความก่อนส่งอนุมัติ','not pending approval':'โพสต์นี้ไม่ได้อยู่ในสถานะรออนุมัติ','not approved':'โพสต์นี้ยังไม่ได้รับอนุมัติ','post already publishing/published':'โพสต์นี้กำลังโพสต์หรือโพสต์แล้ว','publish failed; check the Page before retrying':'โพสต์ไม่สำเร็จ ตรวจที่หน้าเพจก่อนลองใหม่','posts must be 1-31':'จำนวนโพสต์ต้องอยู่ระหว่าง 1–31','bad time (need ISO-8601 with timezone)':'รูปแบบเวลาไม่ถูกต้อง','time must be in the future (within 1 year)':'ต้องเลือกเวลาในอนาคต (ไม่เกิน 1 ปี)'};
 const ERRPRE=[['Facebook failed','เชื่อม Facebook ไม่สำเร็จ ตรวจที่ ตั้งค่า > Facebook'],['image AI failed','สร้างภาพไม่สำเร็จ ตรวจ API หรือเซิร์ฟเวอร์ภาพที่ ตั้งค่า > สร้างภาพ'],['vision AI failed','ให้ AI อ่านภาพไม่สำเร็จ ตรวจโมเดลอ่านภาพที่ ตั้งค่า > ข้อความ AI'],['AI failed','AI เขียนข้อความไม่สำเร็จ ตรวจ Ollama ที่ ตั้งค่า > ข้อความ AI']];
 function toast(m){m=ERRTH[m]||(ERRPRE.find(([k])=>String(m).startsWith(k))||[])[1]||m;const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t0);t0=setTimeout(()=>t.style.display='none',2600)}
-let PEND=0,PT=0,JN=0,JT=0,JS=0;
+let PEND=0,PT=0,JN=0,JT=0,JS=0,LASTERR='';
+const FLD={'text.system':'Prompt > คำสั่งหลัก','facebook.page_id':'Facebook > Page ID (ตัวเลขเท่านั้น)','facebook.key':'Facebook > token','image.size':'สร้างภาพ > ขนาด (เช่น 1024x1024)','image_local.size':'สร้างภาพ (ในเครื่อง) > ขนาด (เช่น 1024x1024)','md_template':'เทมเพลตไฟล์ .md'};
+const FN={name:'ชื่อ',size:'ขนาด (เช่น 1024x1024)',suffix:'ต่อท้าย prompt',negative:'negative prompt',title:'ชื่อชุด prompt',body:'ข้อความ prompt'};
+function errText(d,status){
+ if(typeof d.detail==='string')return d.detail;
+ if(Array.isArray(d.detail)&&d.detail.length){const e=d.detail[0],p=(e.loc||[]).slice(1).join('.'),m=p.match(/^(styles|knowledge)\.(\d+)\.(\w+)$/);
+  const name=FLD[p]||(m?(m[1]==='styles'?'สไตล์ภาพ รายการที่ ':'Prompt ชุดที่ ')+(+m[2]+1)+' > '+(FN[m[3]]||m[3]):p);
+  const why=e.type==='string_too_long'?'ยาวเกิน '+(e.ctx&&e.ctx.max_length)+' ตัวอักษร':e.type==='string_pattern_mismatch'?'รูปแบบไม่ถูกต้อง':'ไม่ถูกต้อง';
+  return 'ค่าไม่ถูกต้อง: '+name+' '+why}
+ return 'เกิดข้อผิดพลาด ('+status+')'}
 function pend(d){PEND+=d;if(PEND>0){if(!PT)PT=setTimeout(()=>$('#prog').classList.add('on'),150)}else{PEND=0;clearTimeout(PT);PT=0;$('#prog').classList.remove('on');app.classList.remove('loading')}}
 function jobOn(l){JN++;$('#jobt').textContent=l;if(JN>1)return;JS=Date.now();$('#jobs').textContent='0 วินาที';$('#job').classList.add('on');JT=setInterval(()=>$('#jobs').textContent=Math.round((Date.now()-JS)/1000)+' วินาที',500)}
 function jobOff(){if(--JN>0)return;JN=0;clearInterval(JT);$('#job').classList.remove('on')}
@@ -154,7 +163,7 @@ const busyOn=l=>{pend(1);if(l)jobOn(l)},busyOff=l=>{pend(-1);if(l)jobOff()};
 async function api(p,o={}){const {busy,...opt}=o;busyOn(busy);
  try{const r=await fetch('/api/'+p,{credentials:'same-origin',...opt});
   if(r.status===401){loginView();throw 0}
-  if(!r.ok){const d=await r.json().catch(()=>({}));toast(typeof d.detail==='string'?d.detail:'เกิดข้อผิดพลาด ('+r.status+')');throw 0}
+  if(!r.ok){const d=await r.json().catch(()=>({}));LASTERR=errText(d,r.status);toast(LASTERR);throw 0}
   return await r.json().catch(()=>({}))}finally{busyOff(busy)}}
 const J=(m,p,b,busy)=>api(p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{}),busy});
 const post=(p,b,busy)=>J('POST',p,b,busy);
@@ -291,7 +300,7 @@ function dirty(){clearTimeout(ST0);savest('','กำลังพิมพ์…'
 function chg(){drawSet();dirty()}
 async function autoSave(){clearTimeout(ST0);ST0=0;savest('','กำลังบันทึก…');
  try{await J('PUT','settings',S);for(const k of ['image','image_local','facebook'])if(S[k]&&S[k].key){S[k].key=null;S[k].key_set=true}CF=await api('config');savest('ok','<b>✓</b> บันทึกแล้ว')}
- catch(e){savest('bad','บันทึกไม่ได้ ตรวจค่าที่กรอก')}}
+ catch(e){savest('bad','บันทึกไม่ได้: '+(LASTERR||'ตรวจค่าที่กรอก'))}}
 const bind=(path,v)=>`value="${esc(v)}" oninput="set('${path}',this.value)"`;
 const area=(path,v,r=4)=>`<textarea rows=${r} oninput="set('${path}',this.value)">${esc(v)}</textarea>`;
 const rid=()=>Math.random().toString(36).slice(2,9);
@@ -309,7 +318,7 @@ function drawSet(){const sv=`<div class=row style="margin-top:16px"><button clas
   <details class=panel style="margin-top:14px"><summary style="cursor:pointer;font-weight:600">วิธีหา Page ID และ token</summary><ol class=mut style="line-height:1.8"><li>เปิด developers.facebook.com แล้วสร้างแอป (ประเภท Business) หรือใช้แอปที่มีอยู่</li><li>ไปที่ Tools &gt; Graph API Explorer เลือกแอปของคุณ แล้วกด Get Page Access Token</li><li>เลือกสิทธิ์ pages_show_list, pages_read_engagement, pages_manage_posts แล้วเลือกเพจที่ต้องการ</li><li>คัดลอก token ที่ได้มาใส่ช่องด้านบน (token แบบสั้นหมดอายุเร็ว ควรแปลงเป็นแบบอายุยาวในเครื่องมือของ Meta)</li><li>Page ID ดูได้ที่ผลลัพธ์ของ Graph API Explorer (ช่อง id ของเพจ) หรือหน้าเกี่ยวกับของเพจ</li></ol><p class=mut>ชื่อเมนูอาจต่างไปตามเวอร์ชันของ Meta</p></details>${sv}`;
  if(sub==='styles')h=`<h2>สไตล์ภาพ</h2><p class=mut>ข้อความที่ต่อท้าย prompt ทุกภาพ พร้อม negative prompt และขนาด เลือกได้ตอนสร้างแคมเปญ</p>${S.styles.map((x,i)=>`<div class=panel><div class=g2><div><label>ชื่อสไตล์</label><input ${bind(`styles.${i}.name`,x.name)}></div><div><label>ขนาด</label><input ${bind(`styles.${i}.size`,x.size)}></div></div>
   <label>ต่อท้าย prompt</label>${area(`styles.${i}.suffix`,x.suffix,3)}<label>Negative prompt</label><input ${bind(`styles.${i}.negative`,x.negative)}><div style="margin-top:12px"><button class="btn bad sm" onclick="S.styles.splice(${i},1);chg()">ลบสไตล์นี้</button></div></div>`).join('')||'<div class=empty-state>ยังไม่มีสไตล์</div>'}
-  <div class=row style="margin-top:12px"><button class="btn sec" onclick="S.styles.push({id:'s'+rid(),name:'สไตล์ใหม่',suffix:'',negative:'',size:'1024x1024'});chg()">เพิ่มสไตล์</button><button class=btn onclick="saveSet()">บันทึกการตั้งค่า</button></div>`;
+  <div class=row style="margin-top:12px"><button class="btn sec" onclick="S.styles.push({id:'s'+rid(),name:'สไตล์ใหม่',suffix:'',negative:'',size:'1024x1024'});chg()">เพิ่มสไตล์</button></div>${sv}`;
  if(sub==='know')h=`<h2>Prompt</h2><p class=mut>กำหนดว่า AI เขียนโพสต์อย่างไร ส่งให้โมเดลทุกครั้งที่สร้างหรือเขียนใหม่ ลำดับคือ คำสั่งหลัก แล้วต่อด้วยชุด prompt ที่เปิดใช้ แล้วจึงข้อมูลแคมเปญ</p><h3>คำสั่งหลัก</h3><p class=mut>บุคลิก น้ำเสียง ภาษา และกฎที่ใช้กับทุกโพสต์</p>${area('text.system',S.text.system,6)}<h3 style="margin-top:22px">ชุด prompt เพิ่มเติม</h3><p class=mut>แยกเป็นเรื่อง เช่น ข้อมูลแบรนด์ ราคา คำต้องห้าม รูปแบบแคปชัน เปิดหรือปิดแต่ละชุดได้</p>${S.knowledge.map((x,i)=>`<div class=panel><label style="margin-top:0">ชื่อชุด prompt</label><input ${bind(`knowledge.${i}.title`,x.title)}><label>ข้อความ prompt</label>${area(`knowledge.${i}.body`,x.body,5)}
   <label style="display:flex;align-items:center"><input type=checkbox ${x.on?'checked':''} onchange="set('knowledge.${i}.on',this.checked)">เปิดใช้</label><div style="margin-top:8px"><button class="btn bad sm" onclick="S.knowledge.splice(${i},1);chg()">ลบ</button></div></div>`).join('')||'<div class=empty-state>ยังไม่มีชุด prompt เพิ่มเติม</div>'}
   <div class=row style="margin-top:12px"><button class="btn sec" onclick="S.knowledge.push({id:'k'+rid(),title:'prompt ใหม่',body:'',on:true});chg()">เพิ่มชุด prompt</button></div>${sv}`;
