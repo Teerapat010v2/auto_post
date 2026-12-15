@@ -154,7 +154,12 @@ def new_campaign(b: NewCampaign, u=Depends(me)):
 def list_campaigns(u=Depends(me)):
     c = db.conn()
     q = "SELECT * FROM campaigns" + ("" if u["role"] == "admin" else " WHERE owner_id=%d" % u["id"])
-    return [dict(r) for r in c.execute(q + " ORDER BY id DESC")]
+    rows = [dict(r, counts={}) for r in c.execute(q + " ORDER BY id DESC")]
+    by = {r["id"]: r for r in rows}
+    for r in c.execute("SELECT campaign_id, status, COUNT(*) n FROM posts GROUP BY campaign_id, status"):
+        if r["campaign_id"] in by:
+            by[r["campaign_id"]]["counts"][r["status"]] = r["n"]
+    return rows
 
 @app.get("/api/campaigns/{cid}")
 def get_campaign(cid: str, u=Depends(me)):
