@@ -540,3 +540,39 @@ def test_update_endpoint_is_admin_only(env):
     a, u = client(app, "boss", "bosspassword1"), client(app, "staff", "staffpassword1")
     assert u.get("/api/update").status_code == 403 and u.post("/api/update").status_code == 403
     assert a.get("/api/update").status_code == 200
+
+
+def test_local_autologin_is_this_pc_only(env, monkeypatch):
+    app, _ = env
+    mk = lambda host="127.0.0.1:8123", ip="127.0.0.1": TestClient(app, base_url="http://" + host, client=(ip, 50000))
+    assert mk().get("/api/config").status_code == 401                      # off unless started by start.cmd or LOCAL_AUTOLOGIN=1
+    monkeypatch.setenv("LOCAL_AUTOLOGIN", "1")
+    r = mk().get("/api/config")
+    assert r.status_code == 200 and r.json()["role"] == "admin" and r.json()["username"] == "boss" and r.json()["auto"] is True
+    assert mk("localhost:8123").get("/api/config").status_code == 200 and mk("[::1]:8123", "::1").get("/api/config").status_code == 200
+    assert mk(ip="192.168.1.50").get("/api/config").status_code == 401                          # another PC on the LAN must log in
+    assert mk("192.168.1.10:8123").get("/api/config").status_code == 401                        # LAN address in the Host header
+    assert mk("evil.example.com").get("/api/config").status_code == 401                         # DNS rebinding / tunnel hostname
+    for h in ("x-forwarded-for", "cf-connecting-ip", "forwarded", "via"):                       # a tunnel connects from 127.0.0.1 too
+        assert mk().get("/api/config", headers={h: "8.8.8.8"}).status_code == 401, h
+    assert mk().post("/api/campaigns", json={"title": "x"}, headers={"origin": "https://evil.example.com"}).status_code == 403   # cross-site writes still refused
+    c = mk(); c.post("/api/login", json={"username": "staff", "password": "staffpassword1"})
+    assert c.get("/api/config").json()["username"] == "staff" and c.get("/api/config").json()["auto"] is False   # a real login still wins
+    monkeypatch.setenv("LOCAL_AUTOLOGIN", "0")
+    assert mk().get("/api/config").status_code == 401
+
+
+def test_moved_data_folder_still_finds_images(env, tmp_path, monkeypatch):
+    import shutil
+    from app import db
+    app, _ = env
+    a = client(app, "boss", "bosspassword1")
+    from app import gemma
+    monkeypatch.setattr(gemma, "generate_posts", lambda t, o, au, n, tc, know, style, poster=False: [dict(topic="t", image_prompt="p", caption="c", hashtags="#a")])
+    cid = a.post("/api/campaigns", json={"title": "T", "posts": 1}).json()["id"]
+    a.post(f"/api/campaigns/{cid}/posts/1/image", files={"file": ("x.png", png())})
+    old = db.DATA; new = tmp_path / "moved"
+    c = db.conn(); c.close()
+    shutil.copytree(old, new, ignore=shutil.ignore_patterns("*.db-wal", "*.db-shm")); shutil.rmtree(old / "uploads")      # old folder is gone
+    monkeypatch.setattr(db, "DATA", new)
+    assert a.get(f"/api/campaigns/{cid}/posts/1/image").status_code == 200                                              # stored absolute path re-anchored

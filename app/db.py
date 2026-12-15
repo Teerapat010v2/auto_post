@@ -24,6 +24,17 @@ CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS audit(ts TEXT DEFAULT CURRENT_TIMESTAMP, user_id INTEGER, action TEXT, detail TEXT);
 """
 
+def local(p) -> Path:
+    """Stored paths are absolute. After the data folder is moved (new install, restore on another disk) re-anchor them under DATA."""
+    q = Path(p)
+    if q.exists():
+        return q
+    parts = q.parts
+    for i, x in enumerate(parts):
+        if x in ("uploads", "examples", "assets"):
+            return DATA.joinpath(*parts[i:])
+    return q
+
 _ready = set()      # data dirs whose schema/migrations already ran in this process (they ran on every request before)
 
 def conn():

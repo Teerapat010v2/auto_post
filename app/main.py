@@ -48,10 +48,26 @@ async def same_origin(request: Request, call_next):
         return Response("bad origin", status_code=403)
     return await call_next(request)
 
+PROXY_HEADERS = ("x-forwarded-for", "x-forwarded-host", "x-real-ip", "forwarded", "via", "cf-connecting-ip", "cf-ray", "true-client-ip")
+
+def autologin_ok(request: Request) -> bool:
+    """This PC only: loopback client + loopback Host + no proxy/tunnel headers. A tunnel (cloudflared, ngrok) also connects from 127.0.0.1,
+    so the Host and proxy-header checks are what keep the open internet out. Default on when started with start.cmd; LOCAL_AUTOLOGIN=0 turns it off."""
+    if os.environ.get("LOCAL_AUTOLOGIN", "1" if os.environ.get("AIC_LAUNCHER") else "0") != "1":
+        return False
+    h = request.headers.get("host") or ""
+    host = h[:h.index("]") + 1] if h.startswith("[") and "]" in h else h.split(":")[0]
+    return (request.client is not None and request.client.host in ("127.0.0.1", "::1") and host in ("127.0.0.1", "localhost", "[::1]")
+            and not any(h in request.headers for h in PROXY_HEADERS))
+
 def me(request: Request):
     try:
         uid = signer().loads(request.cookies.get("s", ""), max_age=SESSION_AGE)
     except BadSignature:
+        if autologin_ok(request):
+            r = db.conn().execute("SELECT id,username,role FROM users WHERE role='admin' ORDER BY id LIMIT 1").fetchone()
+            if r:
+                return dict(r)
         raise HTTPException(401)
     c = db.conn()
     u = c.execute("SELECT id,username,role FROM users WHERE id=?", (uid,)).fetchone()
@@ -286,7 +302,7 @@ def get_image(cid: str, n: int, u=Depends(me)):
     _, p = get_post(db.conn(), cid, n, u)
     if not p["image_path"]:
         raise HTTPException(404)
-    return FileResponse(p["image_path"])
+    return FileResponse(db.local(p["image_path"]))
 
 LOCKED = ("PUBLISHING", "PUBLISHED")
 
@@ -407,7 +423,7 @@ def claim_and_publish(c, p, actor_id):
     if not cur.rowcount:
         return None, "not approved"
     try:
-        fid = facebook.publish_photo(p["image_path"], f"{p['caption']}\n\n{p['hashtags']}")
+        fid = facebook.publish_photo(db.local(p["image_path"]), f"{p['caption']}\n\n{p['hashtags']}")
     except Exception as e:
         # no auto-retry: Facebook may have posted despite the error; an admin must check the Page first
         c.execute("UPDATE posts SET status='FAILED', error=?, scheduled_at=NULL WHERE id=?", (str(e)[:500], p["id"]))
@@ -673,9 +689,9 @@ def ollama_models(url: str = "", a=Depends(admin)):
 
 # ---- settings ----
 @app.get("/api/config")
-def config(u=Depends(me)):
+def config(request: Request, u=Depends(me)):
     conf = cfg.load(db.conn())
-    return {"role": u["role"], "username": u["username"], "styles": [{"id": x["id"], "name": x["name"]} for x in conf["styles"]],
+    return {"auto": "s" not in request.cookies and autologin_ok(request), "role": u["role"], "username": u["username"], "styles": [{"id": x["id"], "name": x["name"]} for x in conf["styles"]],
             "image_ready": {k: bool(conf[n]["base_url"] and conf[n]["model"]) for k, n in (("api", "image"), ("local", "image_local"))},
             "image_model": {"api": conf["image"]["model"], "local": conf["image_local"]["model"]},
             "assets": asset_list(db.conn()), "backup": {"on": backup.enabled(), "last": backup.state["last"], "error": backup.state["error"]}, "poster": conf["poster"]["on"], "poster_cfg": {k: conf["poster"][k] for k in ("brand", "colors", "footer")}, "relay": relay.connected(), "fb": bool((conf["facebook"]["page_id"] and conf["facebook"]["key_set"]) or (os.environ.get("FB_PAGE_ID") and os.environ.get("FB_PAGE_TOKEN")))}
@@ -756,13 +772,13 @@ def edit_asset(aid: int, b: AssetEdit, a=Depends(admin)):
 @app.delete("/api/assets/{aid}")
 def del_asset(aid: int, a=Depends(admin)):
     c = db.conn(); r = asset_row(c, aid)
-    Path(r["path"]).unlink(missing_ok=True)
+    db.local(r["path"]).unlink(missing_ok=True)
     c.execute("DELETE FROM assets WHERE id=?", (aid,)); c.commit()   # campaigns keep a dead id, which extra_of skips
     return {}
 
 @app.get("/api/assets/{aid}/image")
 def asset_image(aid: int, u=Depends(me)):
-    return FileResponse(asset_row(db.conn(), aid)["path"])
+    return FileResponse(db.local(asset_row(db.conn(), aid)["path"]))
 
 @app.get("/api/examples")
 def list_examples(a=Depends(admin)):
@@ -809,19 +825,19 @@ def edit_example(eid: int, b: ExEdit, a=Depends(admin)):
 @app.delete("/api/examples/{eid}")
 def del_example(eid: int, a=Depends(admin)):
     c = db.conn(); r = ex_row(c, eid)
-    Path(r["path"]).unlink(missing_ok=True)
+    db.local(r["path"]).unlink(missing_ok=True)
     c.execute("DELETE FROM examples WHERE id=?", (eid,)); c.commit()
     return {}
 
 @app.get("/api/examples/{eid}/image")
 def example_image(eid: int, a=Depends(admin)):
-    return FileResponse(ex_row(db.conn(), eid)["path"])
+    return FileResponse(db.local(ex_row(db.conn(), eid)["path"]))
 
 @app.post("/api/examples/{eid}/analyze")
 def analyze_example(eid: int, a=Depends(admin)):
     c = db.conn(); r = ex_row(c, eid)
     try:
-        text = gemma.describe_image(cfg.load(c)["text"], Path(r["path"]).read_bytes())
+        text = gemma.describe_image(cfg.load(c)["text"], db.local(r["path"]).read_bytes())
     except Exception as e:
         raise HTTPException(502, f"vision AI failed: {e}")
     c.execute("UPDATE examples SET description=? WHERE id=?", (text, eid)); c.commit()

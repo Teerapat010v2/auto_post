@@ -5,7 +5,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 os.chdir(ROOT)
-PORT = int(os.environ.get("PORT", 8123))
+
+def free_port(p):
+    """First free port from p (another program, or a second copy of this one, may hold it)."""
+    for q in range(p, p + 20):
+        with socket.socket() as s:
+            if s.connect_ex(("127.0.0.1", q)) != 0:
+                return q
+    return p
+
+PORT = free_port(int("0" + os.environ.get("PORT", "8123")) or 8123)
+if PORT != int(os.environ.get("PORT", 8123) or 8123):
+    print(f"พอร์ต {os.environ.get('PORT', 8123)} ถูกใช้อยู่ ใช้พอร์ต {PORT} แทน")
 PY = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 def run(*a, **k):
