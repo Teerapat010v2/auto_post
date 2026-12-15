@@ -143,7 +143,7 @@ async function start(){CF=await api('config');const adm=CF.role==='admin';
  const nv=(k,l)=>`<button class="${tab===k?'on':''}" onclick="go('${k}')">${l}</button>`;
  bar.innerHTML=`<span class=brand>AI Content</span><nav>${nv('camp','แคมเปญ')}${adm?nv('ex','ตัวอย่างภาพ')+nv('set','ตั้งค่า'):''}</nav>
  <div class=me><span>${esc(CF.username)} (${adm?'แอดมิน':'ผู้ใช้'})</span><button class="btn sec sm" onclick="logout()">ออกจากระบบ</button></div>`;
- ({camp:list,ex:examples,set:settings}[adm?tab:'camp'])()}
+ ({camp:list,ex:examples,set:settings}[adm?tab:'camp'])();bridge()}
 function go(t){tab=t;C=null;closeSheet();start()}
 /* ===== แคมเปญ ===== */
 async function list(){C=null;const cs=await api('campaigns');const S0=CF.role==='admin'?await api('settings'):null;
@@ -266,7 +266,22 @@ function drawSet(){const sv=`<div style="margin-top:16px"><button class=btn oncl
  if(sub==='md')h=`<h2>เทมเพลตไฟล์ .md</h2><p class=mut>ตัวแปรที่ใช้ได้: {campaign_id} {post_id} {topic} {objective} {audience} {style} {references} {image_prompt} {size} {negative} {caption} {hashtags} {status}</p>${area('md_template',S.md_template,18)}${sv}`;
  if(sub==='users')h=`<h2>ผู้ใช้</h2><p class=mut>ผู้ใช้ทั่วไปสร้างแคมเปญและส่งอนุมัติได้ แต่อนุมัติหรือโพสต์เองไม่ได้</p><div class=g2><div><label>ชื่อผู้ใช้</label><input id=nu></div><div><label>รหัสผ่าน (อย่างน้อย 10 ตัว)</label><input id=np type=password autocomplete=new-password></div></div><div style="margin-top:16px"><button class=btn onclick="addUser()">เพิ่มผู้ใช้</button></div>`;
  app.innerHTML=`<h1>ตั้งค่า</h1><p class=lead>ปรับโมเดล API สไตล์ ความรู้ และเทมเพลตของระบบ</p><div class=setgrid><div class=subnav>${SUBS.map(([k,l])=>`<button class="${sub===k?'on':''}" onclick="sub='${k}';drawSet()">${l}</button>`).join('')}</div><div class=form>${h}</div></div>`}
+const LOCALH=['127.0.0.1','localhost'],okJob=u=>{try{const x=new URL(u);return LOCALH.includes(x.hostname)&&/\/(api\/chat|images\/generations)$/.test(x.pathname)}catch(e){return false}};
+let BR=0;const nap=ms=>new Promise(r=>setTimeout(r,ms));
+/* Browser bridge: this tab runs the AI calls against Ollama on this PC (localhost) for the server. Only while the page is open. */
+async function bridge(){if(BR||localStorage.aiBridge!=='1'||!CF||CF.role!=='admin')return;BR=1;
+ while(localStorage.aiBridge==='1'&&CF&&CF.role==='admin'){try{
+  const r=await fetch('/api/relay/next',{credentials:'same-origin'});if(r.status===401){break}if(r.status!==200){if(r.status!==204)await nap(3000);continue}
+  const j=await r.json();let st=403,tx='refused: not a local AI address';
+  if(okJob(j.url)){try{const x=await fetch(j.url,{method:'POST',headers:{'Content-Type':'application/json',...(j.headers||{})},body:JSON.stringify(j.json)});st=x.status;tx=await x.text()}catch(e){st=502;tx='browser could not reach Ollama: '+e}}
+  await fetch('/api/relay/result/'+j.id,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:st,text:tx})})
+ }catch(e){await nap(3000)}}BR=0}
 async function connectAI(){const u=$('#aiurl').value.trim().replace(/\/+$/,''),m=$('#aimsg');m.textContent='กำลังเชื่อมต่อ…';
+ let host='';try{host=new URL(u).hostname}catch(e){}
+ if(LOCALH.includes(host)){try{const x=await fetch(u+'/api/tags');const L=(await x.json()).models.map(y=>y.name);
+   const s=await api('settings');s.text.url=u;if(!s.text.model)s.text.model=L.find(n=>!n.includes('embed'))||'';await J('PUT','settings',s);localStorage.aiBridge='1';CF=await api('config');bridge();
+   m.textContent='เชื่อมต่อ AI ในเครื่องนี้แล้ว (ผ่านเบราว์เซอร์ เปิดหน้านี้ค้างไว้ขณะใช้งาน) '+(L.length?'โมเดล: '+L.join(', '):'แต่ยังไม่มีโมเดลติดตั้ง (รัน ollama pull qwen2.5:7b)');return}
+  catch(e){m.textContent='เบราว์เซอร์เรียก Ollama ในเครื่องนี้ไม่ได้ (ยังไม่ได้เปิด Ollama หรือยังไม่อนุญาตเว็บนี้) กำลังลองจากเซิร์ฟเวอร์…'}}
  try{const r=await api('ollama/models?url='+encodeURIComponent(u));const s=await api('settings');s.text.url=u;await J('PUT','settings',s);
   m.textContent=r.models.length?'เชื่อมต่อแล้ว โมเดลที่มี: '+r.models.join(', '):'เชื่อมต่อได้ แต่ยังไม่มีโมเดลติดตั้ง (รัน ollama pull qwen2.5:7b)'}
  catch(e){m.textContent='เชื่อมต่อไม่ได้ ตรวจลิงก์อีกครั้ง'}}

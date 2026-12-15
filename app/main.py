@@ -401,10 +401,17 @@ def rewrite(cid: str, n: int, b: Rewrite, u=Depends(me)):
     return {"caption": new["caption"], "hashtags": new["hashtags"]}
 
 # ---- AI relay (worker on the AI machine, token auth, no session) ----
+def relay_auth(request: Request):
+    """The worker script (token) or an admin's open browser tab (session) may take AI jobs."""
+    if relay.token_ok(request.headers.get("x-relay-token", "")):
+        return
+    u = me(request)
+    if u["role"] != "admin":
+        raise HTTPException(403)
+
 @app.get("/api/relay/next")
 def relay_next(request: Request):
-    if not relay.token_ok(request.headers.get("x-relay-token", "")):
-        raise HTTPException(401)
+    relay_auth(request)
     job = relay.next_job()
     return job if job else Response(status_code=204)
 
@@ -414,8 +421,7 @@ class RelayRes(BaseModel):
 
 @app.post("/api/relay/result/{jid}")
 def relay_result(jid: str, b: RelayRes, request: Request):
-    if not relay.token_ok(request.headers.get("x-relay-token", "")):
-        raise HTTPException(401)
+    relay_auth(request)
     return {"ok": relay.finish(jid, b.status, b.text)}
 
 @app.get("/api/ollama/models")

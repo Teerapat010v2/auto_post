@@ -6,6 +6,8 @@ def pick_model(cfg):
     """Model left blank = first model Ollama has installed, so a fresh install works without settings."""
     if cfg["model"]:
         return cfg["model"]
+    if relay.connected():     # the tags lookup is a direct call; the AI machine is only reachable through the relay
+        raise RuntimeError("text model not set (Settings > Text AI > model)")
     names = [m["name"] for m in httpx.get(cfg["url"].rstrip("/") + "/api/tags", timeout=8).json().get("models", [])]
     names = [n for n in names if "embed" not in n]
     if not names:

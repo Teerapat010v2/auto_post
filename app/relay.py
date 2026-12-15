@@ -6,6 +6,7 @@ import httpx
 _q: "queue.Queue[dict]" = queue.Queue()
 _wait: dict[str, list] = {}
 _seen = [0.0]
+_taken: set[str] = set()
 
 def token_ok(t: str) -> bool:
     want = os.environ.get("RELAY_TOKEN", "")
@@ -21,16 +22,22 @@ def post(url, json, headers=None, timeout=300) -> httpx.Response:
     jid, ev = uuid.uuid4().hex, threading.Event()
     _wait[jid] = [ev, None]
     _q.put({"id": jid, "url": url, "json": json, "headers": headers or {}, "timeout": timeout})
-    if not ev.wait(timeout + 15):
-        _wait.pop(jid, None)
-        raise RuntimeError("AI worker did not answer in time (is the AI machine on?)")
+    t0 = time.time()
+    while not ev.wait(5):
+        gone = jid not in _taken and time.time() - _seen[0] > 45      # worker left before taking the job
+        if gone or time.time() - t0 > timeout + 15:
+            _wait.pop(jid, None); _taken.discard(jid)
+            raise RuntimeError("AI machine did not answer (is the page open there and Ollama running?)")
+    _taken.discard(jid)
     r = _wait.pop(jid)[1]
     return httpx.Response(r["status"], content=r["text"].encode(), request=httpx.Request("POST", url))
 
 def next_job(wait=20):
     _seen[0] = time.time()
     try:
-        return _q.get(timeout=wait)
+        job = _q.get(timeout=wait)
+        _taken.add(job["id"])
+        return job
     except queue.Empty:
         return None
     finally:

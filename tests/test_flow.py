@@ -164,3 +164,17 @@ def test_relay_hands_ai_calls_to_worker(env, monkeypatch):
     assert worker.allowed("http://127.0.0.1:11434/api/chat") and worker.allowed("http://localhost:8080/v1/images/generations")
     assert not worker.allowed("http://192.168.1.5:11434/api/chat") and not worker.allowed("http://127.0.0.1:11434/api/delete")
     assert not worker.allowed("file:///etc/passwd")
+
+
+def test_relay_open_to_admin_session_only(env):
+    app, _ = env
+    from app import relay
+    a, u = client(app, "boss", "bosspassword1"), client(app, "staff", "staffpassword1")
+    from fastapi.testclient import TestClient
+    assert TestClient(app).get("/api/relay/next").status_code == 401         # nobody
+    assert u.get("/api/relay/next").status_code == 403                        # plain user's tab must not take AI jobs
+    assert u.post("/api/relay/result/x", json={"status": 200, "text": ""}).status_code == 403
+    relay._q.put({"id": "j1", "url": "http://127.0.0.1:11434/api/chat", "json": {}, "headers": {}, "timeout": 5})
+    r = a.get("/api/relay/next")                                              # admin tab takes the job
+    assert r.status_code == 200 and r.json()["id"] == "j1"
+    assert a.post("/api/relay/result/j1", json={"status": 200, "text": "x"}).json() == {"ok": False}   # nobody waiting
