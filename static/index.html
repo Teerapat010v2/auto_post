@@ -348,7 +348,7 @@ async function bridge(){if(BR||localStorage.aiBridge!=='1'||!CF||CF.role!=='admi
  }catch(e){await nap(3000)}}BR=0}
 async function connectAI(){const u=$('#aiurl').value.trim().replace(/\/+$/,''),m=$('#aimsg');m.textContent='กำลังเชื่อมต่อ…';
  let host='';try{host=new URL(u).hostname}catch(e){}
- if(LOCALH.includes(host)){try{const x=await fetch(u+'/api/tags');const L=(await x.json()).models.map(y=>y.name);
+ if(LOCALH.includes(host)&&location.protocol==='https:'){try{const x=await fetch(u+'/api/tags');const L=(await x.json()).models.map(y=>y.name);
    const s=await api('settings');s.text.url=u;if(!s.text.model)s.text.model=L.find(n=>!n.includes('embed'))||'';await J('PUT','settings',s);localStorage.aiBridge='1';CF=await api('config');bridge();
    m.textContent='เชื่อมต่อ AI ในเครื่องนี้แล้ว (ผ่านเบราว์เซอร์ เปิดหน้านี้ค้างไว้ขณะใช้งาน) '+(L.length?'โมเดล: '+L.join(', '):'แต่ยังไม่มีโมเดลติดตั้ง (รัน ollama pull qwen2.5:7b)');return}
   catch(e){m.textContent='เบราว์เซอร์เรียก Ollama ในเครื่องนี้ไม่ได้ (ยังไม่ได้เปิด Ollama หรือยังไม่อนุญาตเว็บนี้) กำลังลองจากเซิร์ฟเวอร์…'}}
