@@ -10,9 +10,10 @@ from PIL import Image
 from pydantic import BaseModel
 
 from . import db, facebook, gemma, imagegen, settings as cfg
-from .setup import create_user
+from .setup import bootstrap, create_user
 
 app = FastAPI()
+bootstrap()
 ph = PasswordHasher()
 SESSION_AGE = 8 * 3600
 MAX_IMG = 8 * 1024 * 1024

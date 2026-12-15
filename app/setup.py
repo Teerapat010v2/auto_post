@@ -16,3 +16,10 @@ if __name__ == "__main__":
         sys.exit("password must be at least 10 characters")
     create_user(name, pw, "admin")
     print("admin created")
+
+def bootstrap():
+    """Hosts without a shell (Render): create the first admin from env once, only if no user exists."""
+    import os
+    u, p = os.environ.get("ADMIN_USER"), os.environ.get("ADMIN_PASSWORD")
+    if u and p and len(p) >= 10 and not conn().execute("SELECT 1 FROM users").fetchone():
+        create_user(u, p, "admin")
