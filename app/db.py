@@ -19,15 +19,20 @@ CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS audit(ts TEXT DEFAULT CURRENT_TIMESTAMP, user_id INTEGER, action TEXT, detail TEXT);
 """
 
+_ready = set()      # data dirs whose schema/migrations already ran in this process (they ran on every request before)
+
 def conn():
     DATA.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(DATA / "app.db", timeout=10)
     c.row_factory = sqlite3.Row
+    if str(DATA) in _ready:
+        return c
     c.executescript(SCHEMA)
     if "style_id" not in [r[1] for r in c.execute("PRAGMA table_info(campaigns)")]:
         c.execute("ALTER TABLE campaigns ADD COLUMN style_id TEXT")
     if "scheduled_at" not in [r[1] for r in c.execute("PRAGMA table_info(posts)")]:
         c.execute("ALTER TABLE posts ADD COLUMN scheduled_at TEXT")
+    _ready.add(str(DATA))
     return c
 
 def audit(c, user_id, action, detail=""):

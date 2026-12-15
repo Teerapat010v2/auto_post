@@ -1,4 +1,4 @@
-import io, os, threading, time
+import io, os, shutil, threading, time
 import httpx
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -6,11 +6,12 @@ from pathlib import Path
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from PIL import Image
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import db, facebook, gemma, imagegen, relay, settings as cfg
 from .setup import bootstrap, create_user
@@ -22,6 +23,7 @@ async def lifespan(_):
     yield
 
 app = FastAPI(lifespan=lifespan)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 bootstrap()
 ph = PasswordHasher()
 SESSION_AGE = 8 * 3600
@@ -148,7 +150,7 @@ def new_campaign(b: NewCampaign, u=Depends(me)):
     except Exception as e:
         raise HTTPException(502, f"AI failed: {e}")
     year = time.strftime("%Y")
-    n = c.execute("SELECT COUNT(*) FROM campaigns WHERE id LIKE ?", (f"CAM-{year}-%",)).fetchone()[0] + 1
+    n = max([int(r[0][-4:]) for r in c.execute("SELECT id FROM campaigns WHERE id LIKE ?", (f"CAM-{year}-%",))] + [0]) + 1   # not COUNT: deleting a campaign must not recycle a live id
     cid = f"CAM-{year}-{n:04d}"
     c.execute("INSERT INTO campaigns(id,title,objective,audience,style_id,owner_id) VALUES(?,?,?,?,?,?)",
               (cid, b.title, b.objective, b.audience, st["id"] if st else "", u["id"]))
@@ -169,6 +171,33 @@ def list_campaigns(u=Depends(me)):
         if r["campaign_id"] in by:
             by[r["campaign_id"]]["counts"][r["status"]] = r["n"]
     return rows
+
+class CampaignEdit(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    objective: str = Field("", max_length=2000)
+    audience: str = Field("", max_length=2000)
+
+@app.patch("/api/campaigns/{cid}")
+def edit_campaign(cid: str, b: CampaignEdit, u=Depends(me)):
+    c = db.conn()
+    own_campaign(c, cid, u)
+    c.execute("UPDATE campaigns SET title=?, objective=?, audience=? WHERE id=?", (b.title.strip(), b.objective, b.audience, cid))
+    db.audit(c, u["id"], "campaign_edit", cid)
+    c.commit()
+    return {}
+
+@app.delete("/api/campaigns/{cid}")
+def delete_campaign(cid: str, u=Depends(me)):
+    c = db.conn()
+    own_campaign(c, cid, u)
+    if c.execute("SELECT 1 FROM posts WHERE campaign_id=? AND status='PUBLISHING'", (cid,)).fetchone():
+        raise HTTPException(409, "a post is being published right now")
+    c.execute("DELETE FROM posts WHERE campaign_id=?", (cid,))
+    c.execute("DELETE FROM campaigns WHERE id=?", (cid,))
+    db.audit(c, u["id"], "campaign_delete", cid)
+    c.commit()
+    shutil.rmtree(db.DATA / "uploads" / cid, ignore_errors=True)   # cid is a server-made id that matched a row
+    return {}
 
 @app.get("/api/campaigns/{cid}")
 def get_campaign(cid: str, u=Depends(me)):

@@ -187,9 +187,16 @@ async function view(id,keep,step){if(!keep)app.classList.add('loading');const y=
  app.innerHTML=`<button class=back onclick="list()">← แคมเปญทั้งหมด</button><h1>${esc(C.title)}</h1>
  <p class=lead>${esc(C.id)}${C.objective?' · เป้าหมาย: '+esc(C.objective):''}${C.audience?' · กลุ่มเป้าหมาย: '+esc(C.audience):''}</p>
  <div class=panel>${pipe(cnt)}${legend(cnt)}</div>
+ <details class=panel><summary style="cursor:pointer;font-weight:600;min-height:32px">แก้ไขหรือลบแคมเปญ</summary>
+ <div class=g2><div><label>ชื่อแคมเปญ</label><input id=et value="${esc(C.title)}"><label>เป้าหมาย</label><input id=eo2 value="${esc(C.objective)}"></div><div><label>กลุ่มเป้าหมาย</label><input id=ea value="${esc(C.audience)}"></div></div>
+ <div class=row style="margin-top:14px;justify-content:space-between"><button class=btn onclick="saveCamp()">บันทึกการแก้ไข</button><button class="btn bad" onclick="delCamp()">ลบแคมเปญนี้</button></div></details>
  <div class=sheet-grid>${C.posts.map(p=>`<button class="tile d-${p.status}" onclick="openPost(${p.n})"><div class=ph><span class=no>${p.n}</span>${p.status==='WAITING_FOR_IMAGE'?'ยังไม่มีภาพ':`<img src="/api/campaigns/${esc(C.id)}/posts/${p.n}/image?v=${p.version}" alt="">`}</div>
  <div class=tt>${esc(p.topic||p.caption)}</div>${st(p.status)}${p.scheduled_at?`<div class=mut style="margin:2px 2px 0">ตั้งเวลา ${bkk(p.scheduled_at)}</div>`:''}</button>`).join('')}</div>`;
  scrollTo(0,keep?y:0);if(keep)openPost(keep,step)}
+async function saveCamp(){await api('campaigns/'+C.id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:$('#et').value,objective:$('#eo2').value,audience:$('#ea').value})});toast('บันทึกแล้ว');view(C.id)}
+async function delCamp(){const pub=C.posts.filter(p=>p.status==='PUBLISHED').length;
+ if(!confirm(`ลบแคมเปญ "${C.title}" และโพสต์ ${C.posts.length} รายการ รวมถึงภาพ?\n${pub?`มี ${pub} โพสต์ที่โพสต์ขึ้น Facebook แล้ว (โพสต์บน Facebook จะไม่ถูกลบ)\n`:''}ลบแล้วกู้คืนไม่ได้`))return;
+ await api('campaigns/'+C.id,{method:'DELETE'});toast('ลบแคมเปญแล้ว');list()}
 const STEPS4=[['1','สร้างคอนเทนต์'],['2','สร้างภาพ'],['3','ตรวจสอบ'],['4','โพสต์และตั้งเวลา']];
 let stepN=1,SRC='api';
 const defStep=s=>({WAITING_FOR_IMAGE:2,IMAGE_UPLOADED:3,REJECTED:3,FAILED:3,PENDING_APPROVAL:3,APPROVED:4,PUBLISHING:4,PUBLISHED:4}[s]||1);

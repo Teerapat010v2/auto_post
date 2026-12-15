@@ -204,3 +204,26 @@ def test_facebook_link_from_settings(env, monkeypatch):
     assert r.status_code == 502 and "WRONG" not in r.text                                 # token scrubbed from the error
     assert u.post("/api/facebook/check", json={}).status_code == 403
     assert facebook.creds() == ("12345", "TOK-SECRET")
+
+
+def test_edit_and_delete_campaign(env):
+    app, _ = env
+    a, u = client(app, "boss", "bosspassword1"), client(app, "staff", "staffpassword1")
+    c1 = u.post("/api/campaigns", json={"title": "one", "posts": 1}).json()["id"]
+    c2 = u.post("/api/campaigns", json={"title": "two", "posts": 1}).json()["id"]
+    assert u.patch(f"/api/campaigns/{c1}", json={"title": "renamed", "objective": "o", "audience": "a"}).status_code == 200
+    assert u.get(f"/api/campaigns/{c1}").json()["title"] == "renamed"
+    assert u.patch(f"/api/campaigns/{c1}", json={"title": ""}).status_code == 422
+    other = a.post("/api/campaigns", json={"title": "boss's", "posts": 1}).json()["id"]
+    assert u.delete(f"/api/campaigns/{other}").status_code == 404                # not yours
+    assert u.post(f"/api/campaigns/{c1}/posts/1/image", files={"file": ("x.png", png())}).status_code == 200
+    from app import db
+    assert (db.DATA / "uploads" / c1).exists()
+    assert u.delete(f"/api/campaigns/{c1}").status_code == 200
+    assert not (db.DATA / "uploads" / c1).exists() and u.get(f"/api/campaigns/{c1}").status_code == 404
+    c3 = u.post("/api/campaigns", json={"title": "three", "posts": 1}).json()["id"]
+    assert c3 not in (c1, c2) and u.get(f"/api/campaigns/{c2}").status_code == 200   # ids are never recycled onto a live campaign
+    c = db.conn(); c.execute("UPDATE posts SET status='PUBLISHING' WHERE campaign_id=?", (c2,)); c.commit()
+    assert u.delete(f"/api/campaigns/{c2}").status_code == 409                    # mid-publish: refuse
+    r = u.get("/", headers={"Accept-Encoding": "gzip"})
+    assert r.headers.get("content-encoding") == "gzip"
