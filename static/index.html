@@ -146,8 +146,9 @@ async function start(){CF=await api('config');const adm=CF.role==='admin';
  ({camp:list,ex:examples,set:settings}[adm?tab:'camp'])()}
 function go(t){tab=t;C=null;closeSheet();start()}
 /* ===== แคมเปญ ===== */
-async function list(){C=null;const cs=await api('campaigns');
+async function list(){C=null;const cs=await api('campaigns');const S0=CF.role==='admin'?await api('settings'):null;
  app.innerHTML=`<h1>แคมเปญ</h1><p class=lead>ให้ AI เขียนโพสต์ทั้งชุด แล้วตรวจภาพ ส่งอนุมัติ และโพสต์ขึ้น Facebook ทีละโพสต์</p>
+ ${S0?`<div class=panel><h3>AI ที่ใช้เขียนโพสต์</h3><div class=row><input id=aiurl value="${esc(S0.text.url)}" style="flex:1;margin:0;min-width:220px" placeholder="เช่น http://127.0.0.1:11434 หรือลิงก์ที่ได้จาก tunnel"><button class=btn onclick="connectAI()">เชื่อมต่อ</button></div><p id=aimsg class=mut style="margin:8px 0 0">วางลิงก์ AI ของคุณแล้วกดเชื่อมต่อ ระบบจะตรวจและจำไว้ให้</p></div>`:''}
  <details class=panel ${cs.length?'':'open'}><summary style="cursor:pointer;font-weight:600;min-height:32px">สร้างแคมเปญใหม่</summary>
  <div class=g2><div><label>ชื่อแคมเปญ</label><input id=t><label>เป้าหมาย</label><input id=o></div>
  <div><label>กลุ่มเป้าหมาย</label><input id=a><div class=g2><div><label>จำนวนโพสต์</label><input id=n type=number value=7 min=1 max=31></div>
@@ -265,6 +266,10 @@ function drawSet(){const sv=`<div style="margin-top:16px"><button class=btn oncl
  if(sub==='md')h=`<h2>เทมเพลตไฟล์ .md</h2><p class=mut>ตัวแปรที่ใช้ได้: {campaign_id} {post_id} {topic} {objective} {audience} {style} {references} {image_prompt} {size} {negative} {caption} {hashtags} {status}</p>${area('md_template',S.md_template,18)}${sv}`;
  if(sub==='users')h=`<h2>ผู้ใช้</h2><p class=mut>ผู้ใช้ทั่วไปสร้างแคมเปญและส่งอนุมัติได้ แต่อนุมัติหรือโพสต์เองไม่ได้</p><div class=g2><div><label>ชื่อผู้ใช้</label><input id=nu></div><div><label>รหัสผ่าน (อย่างน้อย 10 ตัว)</label><input id=np type=password autocomplete=new-password></div></div><div style="margin-top:16px"><button class=btn onclick="addUser()">เพิ่มผู้ใช้</button></div>`;
  app.innerHTML=`<h1>ตั้งค่า</h1><p class=lead>ปรับโมเดล API สไตล์ ความรู้ และเทมเพลตของระบบ</p><div class=setgrid><div class=subnav>${SUBS.map(([k,l])=>`<button class="${sub===k?'on':''}" onclick="sub='${k}';drawSet()">${l}</button>`).join('')}</div><div class=form>${h}</div></div>`}
+async function connectAI(){const u=$('#aiurl').value.trim().replace(/\/+$/,''),m=$('#aimsg');m.textContent='กำลังเชื่อมต่อ…';
+ try{const r=await api('ollama/models?url='+encodeURIComponent(u));const s=await api('settings');s.text.url=u;await J('PUT','settings',s);
+  m.textContent=r.models.length?'เชื่อมต่อแล้ว โมเดลที่มี: '+r.models.join(', '):'เชื่อมต่อได้ แต่ยังไม่มีโมเดลติดตั้ง (รัน ollama pull qwen2.5:7b)'}
+ catch(e){m.textContent='เชื่อมต่อไม่ได้ ตรวจลิงก์อีกครั้ง'}}
 async function saveSet(){await J('PUT','settings',S);CF=await api('config');S=await api('settings');drawSet();toast('บันทึกการตั้งค่าแล้ว')}
 async function addUser(){await post('users',{username:$('#nu').value,password:$('#np').value});toast('เพิ่มผู้ใช้แล้ว');$('#nu').value=$('#np').value=''}
 start().catch(()=>{})
