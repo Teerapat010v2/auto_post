@@ -20,11 +20,23 @@ def _err(r, token):
     return m.replace(token, "***")
 
 def check(page, token):
-    """Returns the Page name if the id + token work."""
-    r = httpx.get(f"{GRAPH}/{page}", params={"fields": "name", "access_token": token}, timeout=20)
+    """Returns the Page name if this is the Page's own access token. Posting as a Page needs that exact token:
+    a User token (or another Page's) can still read the Page, so a plain GET would pass and the first post would fail."""
+    r = httpx.get(f"{GRAPH}/me", params={"fields": "id,name", "access_token": token}, timeout=20)
     if r.status_code != 200:
         raise RuntimeError(_err(r, token))
-    return r.json().get("name", page)
+    me = r.json()
+    if me.get("id") != page:
+        pages = ""
+        try:   # only a User token can list the Pages it manages
+            a = httpx.get(f"{GRAPH}/me/accounts", params={"fields": "id,name", "access_token": token}, timeout=20)
+            if a.status_code == 200 and a.json().get("data"):
+                pages = " เพจที่ token นี้ดูแล: " + ", ".join(f"{x['name']} ({x['id']})" for x in a.json()["data"][:10]) + "."
+        except Exception:
+            pass
+        raise RuntimeError(f"token นี้เป็นของ “{me.get('name')}” (ID {me.get('id')}) ไม่ใช่ Page access token ของเพจ ID {page}.{pages} "
+                           "ต้องใช้ Page access token ของเพจนั้น (Graph API Explorer: เลือกเพจในช่อง User or Page แล้วกด Generate Access Token) และ Page ID ต้องเป็นของเพจ ไม่ใช่โปรไฟล์ส่วนตัว")
+    return me.get("name", page)
 
 def publish_photo(image_path, caption):
     page, token = creds()

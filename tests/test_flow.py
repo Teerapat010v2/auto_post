@@ -197,11 +197,15 @@ def test_facebook_link_from_settings(env, monkeypatch):
         def json(s): return s._j
     def fake_get(url, params=None, timeout=0):
         seen.update(params)
-        return R(200, {"name": "Tea Shop"}) if params["access_token"] == "TOK-SECRET" else R(400, {"error": {"message": f"bad token {params['access_token']}"}})
+        if params["access_token"] == "USER-TOK":      # a person's token: /me is the person, and lists their Pages
+            return R(200, {"data": [{"id": "12345", "name": "Tea Shop"}]}) if url.endswith("/me/accounts") else R(200, {"id": "777", "name": "Somchai"})
+        return R(200, {"id": "12345", "name": "Tea Shop"}) if params["access_token"] == "TOK-SECRET" else R(400, {"error": {"message": f"bad token {params['access_token']}"}})
     monkeypatch.setattr(httpx, "get", fake_get)
     assert a.post("/api/facebook/check", json={}).json() == {"name": "Tea Shop"}          # saved creds
     r = a.post("/api/facebook/check", json={"page_id": "99", "token": "WRONG"})
     assert r.status_code == 502 and "WRONG" not in r.text                                 # token scrubbed from the error
+    r = a.post("/api/facebook/check", json={"page_id": "12345", "token": "USER-TOK"})    # right Page id, wrong kind of token
+    assert r.status_code == 502 and "Somchai" in r.text and "Tea Shop (12345)" in r.text and "Page access token" in r.text
     assert u.post("/api/facebook/check", json={}).status_code == 403
     assert facebook.creds() == ("12345", "TOK-SECRET")
 
