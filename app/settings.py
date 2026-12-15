@@ -32,6 +32,13 @@ class FB(BaseModel):
     page_id: str = Field("", max_length=64, pattern=r"^\d*$")
     key: str | None = None      # Page access token; same keep-if-blank rule as the image keys
 
+class Poster(BaseModel):
+    on: bool = False
+    brand: str = Field("", max_length=120)       # name shown in the logo tab
+    colors: str = Field("", max_length=300)
+    layout: str = Field("", max_length=1500)
+    footer: str = Field("", max_length=600)      # fixed lines printed on every poster (phone, LINE, website), one per line
+
 class Settings(BaseModel):
     text: TextAI = TextAI()
     image: ImageAI = ImageAI()            # external API
@@ -39,6 +46,7 @@ class Settings(BaseModel):
     styles: list[Style] = Field(default_factory=list, max_length=50)
     knowledge: list[Knowledge] = Field(default_factory=list, max_length=100)
     facebook: FB = FB()
+    poster: Poster = Poster()
     md_template: str = Field("", max_length=8000)
 
 DEFAULT_SYSTEM = """คุณคือนักการตลาดคอนเทนต์ของเพจ Facebook ภาษาไทย เขียนให้คนทั่วไปอ่านเข้าใจง่าย เป็นกันเอง สุภาพ ไม่โอ้อวดเกินจริง
@@ -47,6 +55,10 @@ DEFAULT_SYSTEM = """คุณคือนักการตลาดคอนเ
 - แต่ละโพสต์ต้องมีมุมเล่าไม่ซ้ำกัน ไม่เขียนซ้ำกับโพสต์อื่นในชุดเดียวกัน
 - ห้ามแต่งข้อมูล ราคา โปรโมชัน หรือคำรับรองที่ไม่ได้ระบุไว้ในชุด prompt ห้ามอ้างสรรพคุณทางการแพทย์
 - image_prompt เป็นภาษาอังกฤษ บอกวัตถุหลัก ฉาก แสง มุมกล้อง อารมณ์ ชัดเจน ไม่ให้มีตัวอักษรหรือโลโก้ในภาพ"""
+
+DEFAULT_POSTER_LAYOUT = ("Square 1:1 Thai marketing poster. A logo tab at the top center, a large bold headline, a smaller subheadline, "
+                         "four feature points with check icons in two columns, a realistic photo of the scene as the main visual, "
+                         "a colored offer banner near the bottom and a footer band with the contact lines. Clean, professional, high contrast.")
 
 DEFAULT_MD = """# Campaign Information
 
@@ -106,6 +118,7 @@ def load(c, with_key=False) -> dict:
     s["text"]["model"] = s["text"]["model"] or os.environ.get("OLLAMA_MODEL", "")
     s["text"]["system"] = s["text"]["system"] or DEFAULT_SYSTEM
     s["md_template"] = s["md_template"] or DEFAULT_MD
+    s["poster"]["layout"] = s["poster"]["layout"] or DEFAULT_POSTER_LAYOUT
     if not with_key:
         for k in IMG:
             s[k]["key_set"] = bool(s[k]["key"])

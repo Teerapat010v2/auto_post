@@ -32,6 +32,10 @@ def conn():
         c.execute("ALTER TABLE campaigns ADD COLUMN style_id TEXT")
     if "scheduled_at" not in [r[1] for r in c.execute("PRAGMA table_info(posts)")]:
         c.execute("ALTER TABLE posts ADD COLUMN scheduled_at TEXT")
+    have = [r[1] for r in c.execute("PRAGMA table_info(posts)")]
+    for col in ("headline", "subline", "points", "offer"):        # text printed on a poster-style image
+        if col not in have:
+            c.execute(f"ALTER TABLE posts ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
     _ready.add(str(DATA))
     return c
 

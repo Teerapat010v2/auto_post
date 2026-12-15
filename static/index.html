@@ -213,7 +213,7 @@ const bkk=iso=>new Date(iso).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day
 const curP=()=>C.posts.find(x=>x.n===openN);
 const pb=()=>`campaigns/${C.id}/posts/${openN}`;
 async function flush(){const p=curP(),g=i=>document.getElementById(i);if(!p||!g('pn'))return;const d={};
- [['fc','caption'],['fh','hashtags'],['fp','image_prompt']].forEach(([i,k])=>{if(g(i)&&g(i).value!==p[k])d[k]=g(i).value});
+ [['fc','caption'],['fh','hashtags'],['fp','image_prompt'],['fhd','headline'],['fsb','subline'],['fpt','points'],['fof','offer']].forEach(([i,k])=>{if(g(i)&&g(i).value!==p[k])d[k]=g(i).value});
  if(Object.keys(d).length){await J('PATCH',pb(),d);Object.assign(p,d);if(d.caption!==undefined||d.hashtags!==undefined){await view(C.id,openN,stepN);return true}}}
 async function goStep(k){await flush();openPost(openN,k)}
 let lastN=0,lastStep=0;
@@ -222,11 +222,14 @@ function openPost(n,step){const sc=$('#pn .bd')?.scrollTop||0,same=lastN===n&&la
  let body='';
  if(stepN===1)body=`<div class=one><label style="margin-top:0">ข้อความโพสต์</label><textarea id=fc rows=9 ${lock?'disabled':''} oninput="$('#cnt').textContent=this.value.length">${esc(p.caption)}</textarea><div class=mut style="text-align:right"><span id=cnt>${p.caption.length}</span> ตัวอักษร</div>
   <label>แฮชแท็ก</label><input id=fh value="${esc(p.hashtags)}" ${lock?'disabled':''}>
+  ${CF.poster?`<div class=panel style="margin-top:16px"><h3>ข้อความบนภาพโปสเตอร์</h3><p class=mut>ข้อความไทยที่จะพิมพ์บนภาพ ไม่ใช่ข้อความโพสต์ จึงแก้ได้โดยไม่ต้องขออนุมัติใหม่ ใส่ *ดอกจัน* ครอบคำที่อยากให้เด่น เบอร์โทรและช่องทางติดต่อตั้งไว้ที่ ตั้งค่า > โปสเตอร์</p>
+   <label>หัวข้อใหญ่</label><input id=fhd value="${esc(p.headline)}" ${lock?'disabled':''}><label>หัวข้อรอง</label><input id=fsb value="${esc(p.subline)}" ${lock?'disabled':''}>
+   <label>จุดขาย (บรรทัดละข้อ)</label><textarea id=fpt rows=4 ${lock?'disabled':''}>${esc(p.points)}</textarea><label>ข้อความแถบข้อเสนอ</label><input id=fof value="${esc(p.offer)}" ${lock?'disabled':''}></div>`:''}
   <label>ให้ AI เขียนข้อความใหม่ (สั่งเพิ่มเติมได้)</label><div class=row><input id=hint placeholder="เช่น สั้นลง โทนเป็นกันเอง ใส่โปรโมชัน" style="flex:1;margin:0" ${lock?'disabled':''}><button class="btn sec" ${lock?'disabled':''} onclick="rewrite(this)">เขียนใหม่ด้วย AI</button></div>
   ${['PENDING_APPROVAL','APPROVED'].includes(s)?'<p class=mut>ถ้าแก้ข้อความ การอนุมัติเดิมจะถูกยกเลิก และต้องส่งอนุมัติใหม่</p>':''}</div>`;
  if(stepN===2){const rd=CF.image_ready,src=[['api','API ภายนอก'],['local','AI ในเครื่อง'],['md','สร้างที่อื่นด้วยไฟล์ .md']];
-  const info=SRC==='md'?`<p class=mut>คัดลอกข้อความด้านล่างหรือดาวน์โหลดไฟล์ .md ไปสร้างภาพในโปรแกรมอื่น แล้วอัปโหลดภาพที่ได้กลับมาที่นี่</p><textarea id=mdt rows=11 readonly></textarea>
-   <div class=row style="margin-top:8px"><button class="btn sec" onclick="copyMd()">คัดลอกข้อความ</button><a class="btn sec" href="/api/${b}/md">ดาวน์โหลดไฟล์ .md</a><button class="btn sec" onclick="mdLoad(true)">อัปเดตจาก prompt</button></div>`
+  const info=SRC==='md'?`<p class=mut>คัดลอก prompt ภาพ (หรือทั้งไฟล์ .md) ไปวางในโปรแกรมสร้างภาพอื่น แล้วอัปโหลดภาพที่ได้กลับมาที่นี่${CF.poster?' prompt นี้รวมข้อความไทยบนภาพ เลย์เอาต์ สี และข้อมูลติดต่อครบแล้ว แก้ข้อความได้ที่ขั้นตอน 1 แล้วกด อัปเดตจาก prompt':''}</p><textarea id=mdt rows=11 readonly></textarea>
+   <div class=row style="margin-top:8px"><button class="btn sec" onclick="copyMd()">คัดลอกไฟล์ .md ทั้งหมด</button><button class="btn" onclick="copyPrompt(this)">คัดลอก prompt ภาพ</button><a class="btn sec" href="/api/${b}/md">ดาวน์โหลดไฟล์ .md</a><button class="btn sec" onclick="mdLoad(true)">อัปเดตจาก prompt</button></div>`
    :rd[SRC]?`<p class=mut>สร้างภาพด้วยโมเดล <b>${esc(CF.image_model[SRC])}</b> ${SRC==='api'?'ผ่าน API ภายนอก':'บนเซิร์ฟเวอร์ในเครือข่าย'}</p>
    <button class=btn ${lock?'disabled':''} onclick="gen(this)">สร้างภาพ</button>`
    :`<div class=notice>ยังไม่ได้ตั้งค่า${SRC==='api'?' API ภายนอก':' AI ในเครื่อง'} ไปที่ ตั้งค่า &gt; สร้างภาพ ${CF.role==='admin'?'':'(ให้แอดมินตั้งค่า)'}</div>`;
@@ -269,6 +272,8 @@ $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')closeSheet()});docum
 document.addEventListener('paste',e=>{if(!$('#ov').classList.contains('open')||!openN)return;const p=curP();if(!p||p.status==='PUBLISHING'||p.status==='PUBLISHED')return;
  const it=[...(e.clipboardData?.items||[])].find(x=>x.type.startsWith('image/'));if(!it)return;e.preventDefault();up(it.getAsFile())});
 async function mdLoad(save){if(save)await flush();const r=await fetch('/api/'+pb()+'/md',{credentials:'same-origin'});const t=$('#mdt');if(t)t.value=await r.text()}
+async function copyPrompt(b){await flush();b.classList.add('busy');try{const t=await (await fetch('/api/'+pb()+'/md?only=prompt',{credentials:'same-origin'})).text();
+ try{await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}toast('คัดลอก prompt ภาพแล้ว')}catch(e){toast('คัดลอกไม่ได้')}b.classList.remove('busy')}
 function copyMd(){const t=$('#mdt');t.select();(navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).catch(()=>document.execCommand('copy')).finally(()=>toast('คัดลอกข้อความแล้ว'))}
 async function rewrite(b){await flush();b.disabled=true;b.classList.add('busy');b.textContent='กำลังเขียน…';try{await post(pb()+'/rewrite',{hint:$('#hint').value},'AI กำลังเขียนข้อความใหม่…');toast('เขียนข้อความใหม่แล้ว')}catch(e){}view(C.id,openN,1)}
 async function up(f){if(!f)return;await flush();const fd=new FormData();fd.append('file',f,f.name||'pasted.png');await api(pb()+'/image',{method:'POST',body:fd,busy:'กำลังอัปโหลดภาพ…'});toast('เพิ่มภาพแล้ว');view(C.id,openN,2)}
@@ -293,7 +298,7 @@ async function anaEx(id,b){b.disabled=true;b.textContent='กำลังอ่�
 async function delEx(id){if(confirm('ลบภาพตัวอย่างนี้?')){await api('examples/'+id,{method:'DELETE'});toast('ลบแล้ว');examples()}}
 /* ===== ตั้งค่า ===== */
 async function settings(){S=await api('settings');drawSet()}
-const SUBS=[['text','ข้อความ AI'],['image','สร้างภาพ'],['styles','สไตล์ภาพ'],['know','Prompt'],['fb','Facebook'],['md','เทมเพลตไฟล์ .md'],['users','ผู้ใช้']];
+const SUBS=[['text','ข้อความ AI'],['image','สร้างภาพ'],['styles','สไตล์ภาพ'],['poster','โปสเตอร์'],['know','Prompt'],['fb','Facebook'],['md','เทมเพลตไฟล์ .md'],['users','ผู้ใช้']];
 function set(path,v){const k=path.split('.');let o=S;for(const x of k.slice(0,-1))o=o[x];o[k.at(-1)]=v;dirty()}
 let ST0=0;const savest=(c,t)=>{const e=$('#saveSt');if(e){e.className='savest '+c;e.innerHTML=t}};
 function dirty(){clearTimeout(ST0);savest('','กำลังพิมพ์…');ST0=setTimeout(autoSave,900)}
@@ -312,6 +317,12 @@ function drawSet(){const sv=`<div class=row style="margin-top:16px"><button clas
  if(sub==='image'){const blk=(k,t,d,ph)=>`<div class=panel><h3>${t}</h3><p class=mut>${d}</p><div class=g2><div><label>Base URL</label><input ${bind(k+'.base_url',S[k].base_url)} placeholder="${ph}"></div><div><label>โมเดล</label><input ${bind(k+'.model',S[k].model)}></div>
   <div><label>API key${S[k].key_set?' (ตั้งไว้แล้ว เว้นว่างเพื่อใช้ค่าเดิม)':''}</label><input type=password autocomplete=off oninput="set('${k}.key',this.value)"></div><div><label>ขนาดภาพเริ่มต้น</label><input ${bind(k+'.size',S[k].size)}></div></div></div>`;
   h=`<h2>สร้างภาพ</h2><p class=mut>ตั้งได้ 2 แหล่ง ทั้งคู่ใช้ API แบบ OpenAI: เรียก {Base URL}/images/generations แล้วเลือกใช้ตอนสร้างภาพในขั้นตอนที่ 2</p>`+blk('image','API ภายนอก','เช่น OpenAI หรือบริการสร้างภาพที่รองรับรูปแบบเดียวกัน','https://api.openai.com/v1')+blk('image_local','AI ในเครื่อง','เซิร์ฟเวอร์สร้างภาพในเครือข่ายของคุณ (เช่น ComfyUI หรือ Stable Diffusion ที่เปิด API แบบ OpenAI)','http://192.168.1.50:8080/v1')+sv}
+ if(sub==='poster')h=`<h2>โปสเตอร์</h2><p class=mut>ทำให้ prompt ภาพและไฟล์ .md เป็นแบบโปสเตอร์มีข้อความ เพื่อเอาไปสร้างภาพในโปรแกรม AI อื่น (หรือ API ที่เขียนตัวอักษรได้) AI จะเขียนหัวข้อ จุดขาย และข้อเสนอให้ทุกโพสต์ ส่วนโลโก้ สี และข้อมูลติดต่อใช้ค่าด้านล่างเหมือนกันทุกโพสต์</p>
+  <label style="display:flex;align-items:center"><input type=checkbox ${S.poster.on?'checked':''} onchange="set('poster.on',this.checked)">เปิดโหมดโปสเตอร์ (มีผลกับแคมเปญที่สร้างต่อจากนี้)</label>
+  <div class=g2><div><label>ชื่อแบรนด์บนแท็บโลโก้</label><input ${bind('poster.brand',S.poster.brand)} placeholder="GURUIT Solution Co., Ltd."></div><div><label>สีหลักและสีเน้น</label><input ${bind('poster.colors',S.poster.colors)} placeholder="deep navy blue background, brand orange #F26B21 accents, white text"></div></div>
+  <label>เลย์เอาต์และหน้าตาโปสเตอร์ (ภาษาอังกฤษ)</label>${area('poster.layout',S.poster.layout,5)}
+  <label>ข้อมูลที่พิมพ์ท้ายภาพทุกโพสต์ (บรรทัดละข้อ พิมพ์ให้ตรงทุกตัวอักษร)</label>${area('poster.footer',S.poster.footer,4)}
+  <p class=mut>ตัวอย่าง: โทร 02-114-7328 ต่อ 101 · LINE @guruitsupport · www.guruitsolution.com</p>${sv}`;
  if(sub==='fb')h=`<h2>เชื่อม Facebook Page</h2><p class=mut>ใส่รหัสเพจและ Page access token แล้วกดทดสอบ ระบบจะโพสต์ขึ้นเพจนี้ ค่าถูกบันทึกอัตโนมัติ</p>
   <div class=g2><div><label>Page ID (ตัวเลข)</label><input inputmode=numeric ${bind('facebook.page_id',S.facebook.page_id)}></div><div><label>Page access token${S.facebook.key_set?' (ตั้งไว้แล้ว เว้นว่างเพื่อใช้ค่าเดิม)':''}</label><input type=password autocomplete=off oninput="set('facebook.key',this.value)"></div></div>
   <div class=row style="margin:14px 0 4px"><button class="btn sec" onclick="chkFB(this)">ทดสอบการเชื่อมต่อ</button><span id=fbMsg class=mut></span></div>

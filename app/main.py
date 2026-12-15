@@ -129,11 +129,33 @@ def post_md(c, camp, p):
     conf = cfg.load(c)
     st = style_of(conf, camp) or {"name": "", "suffix": "", "negative": "", "size": conf["image"]["size"]}
     return cfg.render_md(conf["md_template"], campaign_id=camp["id"], post_id=f"POST-{p['n']:02d}", objective=camp["objective"],
-                         audience=camp["audience"], style=st["name"], image_prompt=full_prompt(p, st), size=st["size"], references=refs_text(c, camp["style_id"]),
+                         audience=camp["audience"], style=st["name"], image_prompt=full_prompt(p, st, conf["poster"]), size=st["size"], references=refs_text(c, camp["style_id"]),
                          negative=st["negative"], caption=p["caption"], hashtags=p["hashtags"], status=p["status"], topic=p["topic"])
 
-def full_prompt(p, st):
-    return f"{p['image_prompt']}. {st['suffix']}".strip(". ") if st and st["suffix"] else p["image_prompt"]
+def full_prompt(p, st, poster=None):
+    base = f"{p['image_prompt']}. {st['suffix']}".strip(". ") if st and st["suffix"] else p["image_prompt"]
+    if not (poster and poster["on"]):
+        return base
+    q = lambda s: '"' + s.replace('"', "'") + '"'
+    out = [base, f"POSTER LAYOUT: {poster['layout']}"]
+    if poster["colors"]:
+        out.append(f"COLORS: {poster['colors']}")
+    if poster["brand"]:
+        out.append(f"LOGO TAB TEXT (top center): {q(poster['brand'])}")
+    out.append("PRINT THIS THAI TEXT ON THE POSTER, spelled exactly, character for character (do not print the * marks; the part between them is highlighted in the accent color):")
+    for label, val in (("Headline", p["headline"]), ("Subheadline", p["subline"])):
+        if val.strip():
+            out.append(f"- {label}: {q(val.strip())}")
+    pts = [x.strip() for x in p["points"].splitlines() if x.strip()]
+    if pts:
+        out.append("- Four feature points, each with a check icon: " + "; ".join(f"{i}. {q(x)}" for i, x in enumerate(pts, 1)))
+    if p["offer"].strip():
+        out.append(f"- Offer banner: {q(p['offer'].strip())}")
+    foot = [x.strip() for x in poster["footer"].splitlines() if x.strip()]
+    if foot:
+        out.append("- Footer band, one line each, exactly as written: " + " / ".join(q(x) for x in foot))
+    out.append("Print no other text, numbers, logos or watermarks. Check the spelling of every Thai word and every digit.")
+    return "\n".join(out)
 
 @app.post("/api/campaigns")
 def new_campaign(b: NewCampaign, u=Depends(me)):
@@ -147,7 +169,7 @@ def new_campaign(b: NewCampaign, u=Depends(me)):
     know = know + ("\n\n## Visual style references (from example images)\n" + refs if refs else "")
     try:
         items = gemma.generate_posts(b.title, b.objective, b.audience, b.posts, conf["text"], know,
-                                     f"{st['name']}: {st['suffix']}" if st else "")
+                                     f"{st['name']}: {st['suffix']}" if st else "", conf["poster"]["on"])
     except Exception as e:
         raise HTTPException(502, f"AI failed: {e}")
     year = time.strftime("%Y")
@@ -156,8 +178,8 @@ def new_campaign(b: NewCampaign, u=Depends(me)):
     c.execute("INSERT INTO campaigns(id,title,objective,audience,style_id,owner_id) VALUES(?,?,?,?,?,?)",
               (cid, b.title, b.objective, b.audience, st["id"] if st else "", u["id"]))
     for i, p in enumerate(items, 1):
-        c.execute("INSERT INTO posts(campaign_id,n,topic,image_prompt,caption,hashtags,status) VALUES(?,?,?,?,?,?,'WAITING_FOR_IMAGE')",
-                  (cid, i, p["topic"], p["image_prompt"], p["caption"], p["hashtags"]))
+        c.execute("INSERT INTO posts(campaign_id,n,topic,image_prompt,caption,hashtags,headline,subline,points,offer,status) VALUES(?,?,?,?,?,?,?,?,?,?,'WAITING_FOR_IMAGE')",
+                  (cid, i, p["topic"], p["image_prompt"], p["caption"], p["hashtags"], *(p.get(k, "") for k in ("headline", "subline", "points", "offer"))))
     db.audit(c, u["id"], "campaign_create", cid)
     c.commit()
     return {"id": cid}
@@ -217,9 +239,12 @@ def get_post(c, cid, n, u):
     return camp, p
 
 @app.get("/api/campaigns/{cid}/posts/{n}/md")
-def download_md(cid: str, n: int, u=Depends(me)):
+def download_md(cid: str, n: int, only: str = "", u=Depends(me)):
     c = db.conn()
     camp, p = get_post(c, cid, n, u)
+    if only == "prompt":      # just the text to paste into another image AI
+        conf = cfg.load(c)
+        return PlainTextResponse(full_prompt(p, style_of(conf, camp), conf["poster"]))
     return PlainTextResponse(post_md(c, camp, p), headers={"Content-Disposition": f'attachment; filename="{cid}-POST-{n:02d}.md"'})
 
 @app.get("/api/campaigns/{cid}/posts/{n}/image")
@@ -244,14 +269,19 @@ class Edit(BaseModel):
     caption: str | None = None
     hashtags: str | None = None
     image_prompt: str | None = None
+    headline: str | None = None     # poster text: part of the image prompt, not the posted content
+    subline: str | None = None
+    points: str | None = None
+    offer: str | None = None
 
 @app.patch("/api/campaigns/{cid}/posts/{n}")
 def edit_post(cid: str, n: int, b: Edit, u=Depends(me)):
     c = db.conn()
     _, p = get_post(c, cid, n, u)
     f = {k: v for k, v in b.model_dump().items() if v is not None}
-    if "image_prompt" in f:   # prompt is not posted content: no approval reset
-        c.execute("UPDATE posts SET image_prompt=? WHERE id=?", (f.pop("image_prompt")[:2000], p["id"]))
+    for k in ("image_prompt", "headline", "subline", "points", "offer"):   # prompt inputs are not posted content: no approval reset
+        if k in f:
+            c.execute(f"UPDATE posts SET {k}=? WHERE id=?", (f.pop(k)[:2000], p["id"]))
     if f:
         reset(c, p, **f)
     db.audit(c, u["id"], "edit", f"{cid}/{n}")
@@ -295,7 +325,7 @@ def generate_image(cid: str, n: int, source: str = "api", u=Depends(me)):
     st = style_of(conf, camp)
     ic = conf["image" if source == "api" else "image_local"]
     try:
-        data = imagegen.generate(ic, full_prompt(p, st), st["size"] if st else ic["size"])
+        data = imagegen.generate(ic, full_prompt(p, st, conf["poster"]), st["size"] if st else ic["size"])
     except Exception as e:
         raise HTTPException(502, f"image AI failed: {e}")
     store_image(c, cid, n, p, data, u)
@@ -509,7 +539,7 @@ def config(u=Depends(me)):
     return {"role": u["role"], "username": u["username"], "styles": [{"id": x["id"], "name": x["name"]} for x in conf["styles"]],
             "image_ready": {k: bool(conf[n]["base_url"] and conf[n]["model"]) for k, n in (("api", "image"), ("local", "image_local"))},
             "image_model": {"api": conf["image"]["model"], "local": conf["image_local"]["model"]},
-            "relay": relay.connected(), "fb": bool((conf["facebook"]["page_id"] and conf["facebook"]["key_set"]) or (os.environ.get("FB_PAGE_ID") and os.environ.get("FB_PAGE_TOKEN")))}
+            "poster": conf["poster"]["on"], "relay": relay.connected(), "fb": bool((conf["facebook"]["page_id"] and conf["facebook"]["key_set"]) or (os.environ.get("FB_PAGE_ID") and os.environ.get("FB_PAGE_TOKEN")))}
 
 @app.get("/api/settings")
 def get_settings(a=Depends(admin)):

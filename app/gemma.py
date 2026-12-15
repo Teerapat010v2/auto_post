@@ -17,25 +17,35 @@ def pick_model(cfg):
 PROMPT = """{system}
 
 {knowledge}Return ONLY JSON:
-{{"posts":[{{"topic":"","image_prompt":"","caption":"","hashtags":"#a #b"}}]}}
-Write exactly {n} posts.
+{{"posts":[{{"topic":"","image_prompt":"","caption":"","hashtags":"#a #b"{poster_fields}}}]}}
+Write exactly {n} posts.{poster_rules}
 Campaign: {title}
 Objective: {objective}
 Audience: {audience}
 Visual style: {style}"""
 
-def generate_posts(title, objective, audience, n, text_cfg, knowledge="", style=""):
+POSTER_FIELDS = ',"headline":"","subline":"","points":["","","",""],"offer":""'
+POSTER_RULES = ("\nEach post is also printed as a poster, so write its on-image Thai text: headline (max 40 characters, "
+                "wrap the key phrase in *asterisks* to highlight it), subline (max 60), exactly 4 points (max 40 each) and offer (max 50). "
+                "Do not put phone numbers, LINE ids or websites in them. image_prompt must describe only the scene, with no text.")
+
+def generate_posts(title, objective, audience, n, text_cfg, knowledge="", style="", poster=False):
     """The model only returns data; the backend validates it. It never runs commands."""
     k = f"Extra instructions and knowledge (follow them, do not contradict them):\n{knowledge}\n\n" if knowledge else ""
     r = relay.post(text_cfg["url"].rstrip("/") + "/api/chat", timeout=600, json={
         "model": pick_model(text_cfg), "stream": False, "format": "json",
         "messages": [{"role": "user", "content": PROMPT.format(system=text_cfg["system"], knowledge=k, n=n, title=title,
-                                                               objective=objective, audience=audience, style=style or "any")}]})
+                                                               objective=objective, audience=audience, style=style or "any",
+                                                               poster_fields=POSTER_FIELDS if poster else "", poster_rules=POSTER_RULES if poster else "")}]})
     r.raise_for_status()
     posts = json.loads(r.json()["message"]["content"])["posts"]
     if len(posts) != n:
         raise ValueError(f"model returned {len(posts)} posts, wanted {n}")
-    return [{k: str(p.get(k, ""))[:2000] for k in ("topic", "image_prompt", "caption", "hashtags")} for p in posts]
+    out = [{k: str(p.get(k, ""))[:2000] for k in ("topic", "image_prompt", "caption", "hashtags", "headline", "subline", "offer")} for p in posts]
+    for o, p in zip(out, posts):    # points arrive as a list; stored one per line
+        pts = p.get("points", "")
+        o["points"] = "\n".join(str(x).strip() for x in pts if str(x).strip())[:2000] if isinstance(pts, list) else str(pts)[:2000]
+    return out
 
 
 STYLE_Q = ("Describe the visual style of this image for an image-generation prompt, in English, 3-5 short sentences: "

@@ -69,7 +69,7 @@ def test_settings_style_knowledge_and_image_api(env, monkeypatch):
     assert got["image"]["key"] is None and got["image"]["key_set"] and "SECRET" not in a.get("/api/settings").text
     a.put("/api/settings", json={**conf, "image": {**conf["image"], "key": ""}})   # blank = keep key
     seen = {}
-    monkeypatch.setattr(gemma, "generate_posts", lambda t, o, au, n, tc, know, style: seen.update(know=know, style=style) or [
+    monkeypatch.setattr(gemma, "generate_posts", lambda t, o, au, n, tc, know, style, *_: seen.update(know=know, style=style) or [
         dict(topic="t", image_prompt="a cup", caption="c", hashtags="#a") for _ in range(n)])
     cid = u.post("/api/campaigns", json={"title": "T", "posts": 1, "style_id": "s1"}).json()["id"]
     assert "We sell tea" in seen["know"] and "Neon" in seen["style"]
@@ -92,7 +92,7 @@ def test_example_images_teach_the_ai(env, monkeypatch):
     monkeypatch.setattr(gemma, "describe_image", lambda tc, data: "soft pastel palette, flat light")
     assert a.post(f"/api/examples/{eid}/analyze").json()["description"].startswith("soft pastel")
     seen = {}
-    monkeypatch.setattr(gemma, "generate_posts", lambda t, o, au, n, tc, know, style: seen.update(know=know) or [
+    monkeypatch.setattr(gemma, "generate_posts", lambda t, o, au, n, tc, know, style, *_: seen.update(know=know) or [
         dict(topic="t", image_prompt="p", caption="c", hashtags="#a") for _ in range(n)])
     cid = u.post("/api/campaigns", json={"title": "T", "posts": 1}).json()["id"]
     assert "Pastel: soft pastel palette" in seen["know"]
@@ -302,3 +302,42 @@ def test_relay_only_carries_local_targets(monkeypatch):
     assert relay._on_ai_machine("http://127.0.0.1:11434/api/chat") and relay._on_ai_machine("http://localhost:11434/x") and relay._on_ai_machine("http://192.168.1.20:8000/v1")
     assert not relay._on_ai_machine("https://example.com/v1") and not relay._on_ai_machine("http://8.8.8.8/x")
     relay._seen[0] = 0.0
+
+
+def test_poster_prompt_carries_exact_text_for_other_ai(env, monkeypatch):
+    app, _ = env
+    from app import gemma
+    a = client(app, "boss", "bosspassword1")
+    assert a.put("/api/settings", json={"poster": {"on": True, "brand": "GURUIT Solution Co., Ltd.", "colors": "deep navy, orange",
+            "footer": "โทร 02-114-7328 ต่อ 101\nLINE @guruitsupport"}}).status_code == 200
+    seen = {}
+    monkeypatch.setattr(gemma, "generate_posts", lambda t, o, au, n, tc, know, style, poster=False: seen.update(poster=poster) or [
+        dict(topic="t", image_prompt="factory scene", caption="c", hashtags="#a", headline="รับติดตั้ง *Wi-Fi* โรงงาน",
+             subline="ครอบคลุมทั้งโรงงาน", points="ก\nข\nค\nง", offer="สำรวจฟรี") for _ in range(n)])
+    cid = a.post("/api/campaigns", json={"title": "T", "posts": 1}).json()["id"]
+    assert seen["poster"] is True and a.get("/api/config").json()["poster"] is True
+    base = f"/api/campaigns/{cid}/posts/1"
+    t = a.get(base + "/md?only=prompt").text
+    for must in ("factory scene", "รับติดตั้ง *Wi-Fi* โรงงาน", "02-114-7328 ต่อ 101", "@guruitsupport", "GURUIT Solution Co., Ltd.", '1. "ก"', "สำรวจฟรี", "POSTER LAYOUT"):
+        assert must in t, must
+    assert "รับติดตั้ง" in a.get(base + "/md").text                      # the .md file carries the same prompt
+    a.post(base + "/image", files={"file": ("x.png", png())}); a.post(base + "/submit"); a.post(base + "/approve")
+    assert a.patch(base, json={"headline": "หัวข้อใหม่"}).status_code == 200
+    assert a.get(f"/api/campaigns/{cid}").json()["posts"][0]["status"] == "APPROVED"    # poster text is an image input, not posted content
+    assert "หัวข้อใหม่" in a.get(base + "/md?only=prompt").text
+    a.put("/api/settings", json={"poster": {"on": False}})
+    assert a.get(base + "/md?only=prompt").text == "factory scene"       # poster mode off: plain scene prompt only
+
+
+def test_generate_posts_parses_poster_fields(monkeypatch):
+    import httpx, json
+    from app import gemma, relay
+    body = {"message": {"content": json.dumps({"posts": [{"topic": "t", "image_prompt": "p", "caption": "c", "hashtags": "#a",
+            "headline": "H", "subline": "S", "points": ["a", " ", "b"], "offer": "O"}]})}}
+    seen = {}
+    monkeypatch.setattr(relay, "post", lambda url, **k: seen.update(prompt=k["json"]["messages"][0]["content"]) or httpx.Response(200, json=body, request=httpx.Request("POST", url)))
+    cfg = {"url": "http://x", "model": "m", "system": "S"}
+    r = gemma.generate_posts("T", "o", "a", 1, cfg, "", "", True)[0]
+    assert (r["headline"], r["subline"], r["points"], r["offer"]) == ("H", "S", "a\nb", "O") and '"headline"' in seen["prompt"]
+    gemma.generate_posts("T", "o", "a", 1, cfg)
+    assert '"headline"' not in seen["prompt"]                            # off: the model is not asked for poster text
