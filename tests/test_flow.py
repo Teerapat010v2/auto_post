@@ -523,8 +523,14 @@ def test_update_status_and_apply_with_a_real_git_remote(tmp_path, monkeypatch):
     s = update.status()
     assert s["behind"] == 1 and s["incoming"] == ["second change"] and not s["dirty"]
     monkeypatch.delenv("AIC_LAUNCHER", raising=False)
+    import sqlite3
+    from app import db
+    (tmp_path / "d").mkdir(); sq = sqlite3.connect(tmp_path / "d" / "app.db"); sq.execute("create table t(x)"); sq.execute("insert into t values ('kept')"); sq.commit(); sq.close()
+    monkeypatch.setattr(db, "DATA", tmp_path / "d")
     r = update.apply()
     assert r["restarting"] is False and (mine / "new.txt").exists() and update.status()["behind"] == 0       # no launcher: pulled, no self-kill
+    snap = list((tmp_path / "d" / "backups").glob("app-*.db"))
+    assert len(snap) == 1 and sqlite3.connect(snap[0]).execute("select x from t").fetchone() == ("kept",)     # the database was copied before the code changed
     (mine / "requirements.txt").write_text("local edit"); (other / "requirements.txt").write_text("remote edit")
     g(other, "add", "."); g(other, "commit", "-qm", "third"); g(other, "push", "-q", "origin", "HEAD:main")
     assert update.status()["dirty"]

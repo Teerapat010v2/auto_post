@@ -1,20 +1,24 @@
 """Update this installation from its git remote (settings page button). Only fixed git/pip commands run; nothing from the browser reaches a shell.
 shortcut: needs a git clone (not a ZIP); the restart loop lives in start.cmd (exit code 75)."""
-import os, shutil, subprocess, sys, threading
+import contextlib, os, shutil, sqlite3, subprocess, sys, threading, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RESTART = 75
 
+def _find_git():
+    """PATH first; a Git installed minutes ago by install.cmd is not on this process's PATH until the next login."""
+    return shutil.which("git") or next((x for x in (os.path.expandvars(r"%ProgramFiles%\Git\cmd\git.exe"), os.path.expandvars(r"%LOCALAPPDATA%\Programs\Git\cmd\git.exe")) if os.path.exists(x)), "")
+
 def _git(*a, timeout=60):
-    return subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True, timeout=timeout,
+    return subprocess.run([_find_git(), *a], cwd=ROOT, capture_output=True, text=True, timeout=timeout,
                           env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
 
 def available() -> str:
     """'' when updating works here, otherwise the reason."""
     if os.environ.get("RENDER"):
         return "cloud"
-    if not shutil.which("git"):
+    if not _find_git():
         return "no-git"
     if not (ROOT / ".git").exists():
         return "no-repo"
@@ -38,10 +42,25 @@ def status() -> dict:
     out["dirty"] = bool(_git("status", "--porcelain", "--untracked-files=no").stdout.strip())
     return out
 
+def snapshot() -> str:
+    """Copy the database into data/backups before the code changes (new code may migrate it); the newest 7 are kept."""
+    from . import db
+    src = db.DATA / "app.db"
+    if not src.exists():
+        return ""
+    d = db.DATA / "backups"; d.mkdir(exist_ok=True)
+    dst = d / time.strftime("app-%Y%m%d-%H%M%S.db")
+    with contextlib.closing(sqlite3.connect(src)) as a, contextlib.closing(sqlite3.connect(dst)) as b:
+        a.backup(b)
+    for old in sorted(d.glob("app-*.db"))[:-7]:
+        old.unlink(missing_ok=True)
+    return str(dst)
+
 def apply() -> dict:
     why = available()
     if why:
         raise RuntimeError(why)
+    snapshot()
     p = _git("pull", "--ff-only", timeout=180)
     if p.returncode:
         raise RuntimeError((p.stderr or p.stdout).strip()[:400] or "git pull failed")
