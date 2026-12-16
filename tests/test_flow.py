@@ -582,3 +582,28 @@ def test_moved_data_folder_still_finds_images(env, tmp_path, monkeypatch):
     shutil.copytree(old, new, ignore=shutil.ignore_patterns("*.db-wal", "*.db-shm")); shutil.rmtree(old / "uploads")      # old folder is gone
     monkeypatch.setattr(db, "DATA", new)
     assert a.get(f"/api/campaigns/{cid}/posts/1/image").status_code == 200                                              # stored absolute path re-anchored
+
+
+def test_move_data_folder_copies_everything_and_points_the_next_start(env, tmp_path, monkeypatch):
+    import sqlite3
+    from app import db, storage
+    app, _ = env
+    home = tmp_path / "home"; home.mkdir()
+    monkeypatch.setenv("AIC_HOME", str(home)); monkeypatch.setenv("AIC_LAUNCHER", "start")
+    monkeypatch.delenv("AIC_DATA_PINNED", raising=False)
+    a, u = client(app, "boss", "bosspassword1"), client(app, "staff", "staffpassword1")
+    cid = a.post("/api/campaigns", json={"title": "T", "posts": 1}).json()["id"]
+    assert a.post(f"/api/campaigns/{cid}/posts/1/image", files={"file": ("x.png", png())}).status_code == 200
+    info = a.get("/api/storage").json()
+    assert info["can_move"] and info["data"] == str(db.DATA.resolve()) and any(p["name"] == "รูปโพสต์" and p["size"] > 0 for p in info["parts"])
+    assert u.get("/api/storage").status_code == 403 and u.post("/api/storage/move", json={"path": "x"}).status_code == 403
+    new = tmp_path.parent / (tmp_path.name + "-moved")
+    monkeypatch.setattr("threading.Timer", lambda *x, **k: type("T", (), {"start": lambda s: None})())    # no real restart in a test
+    assert a.post("/api/storage/move", json={"path": str(new)}).status_code == 200
+    assert (home / "datadir.txt").read_text(encoding="utf-8") == str(new.resolve())
+    assert list((new / "uploads" / cid).glob("*.png")) and db.DATA.joinpath("uploads", cid).exists()      # copied, original kept
+    assert sqlite3.connect(new / "app.db").execute("select count(*) from campaigns").fetchone()[0] == 1
+    for bad in ("relative/dir", str(db.DATA / "sub"), str(new), str(storage.update.ROOT / "d"), ""):
+        assert a.post("/api/storage/move", json={"path": bad}).status_code == 400, bad
+    monkeypatch.setenv("AIC_DATA_PINNED", "1")
+    assert not a.get("/api/storage").json()["can_move"] and a.post("/api/storage/move", json={"path": str(tmp_path.parent / "zz")}).status_code == 400

@@ -8,9 +8,13 @@ os.chdir(ROOT)
 
 # Data and secrets live outside the program folder (%LOCALAPPDATA%\\AIContent on Windows), so updating, reinstalling or deleting the program never touches them.
 HOME = Path(os.environ.get("AIC_HOME") or (Path(os.environ["LOCALAPPDATA"]) / "AIContent" if os.environ.get("LOCALAPPDATA") else ROOT))
-DATA = Path(os.environ.get("DATA_DIR") or HOME / "data")
-ENV = HOME / ".env"
 HOME.mkdir(parents=True, exist_ok=True)
+PIN = HOME / "datadir.txt"          # written by settings > ที่เก็บข้อมูล when the data folder is moved
+DATA = Path(os.environ.get("DATA_DIR") or (PIN.read_text(encoding="utf-8").strip() if PIN.exists() else "") or HOME / "data")
+ENV = HOME / ".env"
+os.environ["AIC_HOME"] = str(HOME)
+if os.environ.get("DATA_DIR"):
+    os.environ["AIC_DATA_PINNED"] = "1"          # chosen outside the app: the settings page must not move it
 if HOME != ROOT and not DATA.exists() and (ROOT / "data").exists():          # an older install kept them beside the program: copy, leave the original as a backup
     shutil.copytree(ROOT / "data", DATA)
     print("ย้ายข้อมูลเดิมมาไว้ที่", DATA, "(ของเดิมยังอยู่ในโฟลเดอร์โปรแกรม)")

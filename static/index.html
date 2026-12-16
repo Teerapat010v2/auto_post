@@ -4,95 +4,100 @@
 <link rel="preconnect" href="https://api.fontshare.com"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500&family=IBM+Plex+Sans+Thai:wght@400;500;700&family=JetBrains+Mono&display=swap" rel="stylesheet"><link href="https://api.fontshare.com/v2/css?f[]=general-sans@700&display=swap" rel="stylesheet">
 <style>
-:root{--paper:#FAFAFA;--card:#fff;--ink:#0A0A0A;--mut:#6B6B6B;--neu:#9C9C9C;--line:#E8E8EC;--pri:#6366F1;--pri-d:#4F46E5;
+:root{color-scheme:light;--paper:#FAFAFA;--card:#fff;--ink:#0A0A0A;--mut:#6B6B6B;--neu:#9C9C9C;--line:#E8E8EC;--pri:#6366F1;--pri-d:#4F46E5;--pri-t:#4F46E5;
+ --hov:#F4F4F5;--soft:#EFEFF2;--chk:#E5E7EB;--bar:#ffffffcc;--shade:#00000014;--mixbg:#fff;--mixfg:#000;--warn-bg:#FFFBEB;--warn-t:#b45309;--bad-bg:#FEF2F2;--on-ink:#fff;
  --c-img:#9C9C9C;--c-ready:#6B6B6B;--c-review:#F59E0B;--c-ok:#10B981;--c-done:#0A0A0A;--bad:#EF4444;
  --sans:"DM Sans","IBM Plex Sans Thai","Leelawadee UI",Tahoma,sans-serif;--disp:"General Sans","IBM Plex Sans Thai","Leelawadee UI",Tahoma,sans-serif;--mono:"JetBrains Mono",Consolas,monospace}
+[data-theme=dark]{color-scheme:dark;--paper:#0B0C10;--card:#14151B;--ink:#E9E9F0;--mut:#9496A5;--neu:#5F6170;--line:#262833;--pri-t:#A5B4FC;
+ --hov:#1B1C24;--soft:#22232D;--chk:#363845;--bar:#0B0C10cc;--shade:#00000080;--mixbg:#14151B;--mixfg:#fff;--warn-bg:#2A2110;--warn-t:#FBBF24;--bad-bg:#2B1515;--on-ink:#0B0C10;
+ --c-img:#5F6170;--c-ready:#9496A5;--c-review:#FBBF24;--c-ok:#34D399;--c-done:#E9E9F0;--bad:#F87171}
+html.tx *{transition:background-color .25s,border-color .25s,color .25s!important}
 *{box-sizing:border-box}
 body{margin:0;background:var(--paper);color:var(--ink);font:400 15px/1.6 var(--sans)}
 :focus-visible{outline:2px solid var(--pri);outline-offset:2px}
-::placeholder{color:var(--neu)}code,pre,kbd,samp{font-family:var(--mono);font-size:13px}
+::placeholder{color:var(--neu)}code,pre,kbd,samp{font-family:var(--mono);font-size:13px}code{overflow-wrap:anywhere}
 h1{font:700 32px/1.25 var(--disp);letter-spacing:-.03em;margin:0 0 4px}h2{font:700 17px/1.4 var(--disp);letter-spacing:-.02em;margin:0}h3{font:500 15px var(--sans);margin:0}
 .lead{color:var(--mut);margin:0 0 20px;max-width:62ch}
 .mut{color:var(--mut);font-size:13px}
 /* top bar */
-#bar{position:sticky;top:0;z-index:20;background:#ffffffcc;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:28px;padding:0 24px;height:56px}
+#bar{position:sticky;top:0;z-index:20;background:var(--bar);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:28px;padding:0 24px;height:56px}
 #bar .brand{font:700 18px var(--disp);letter-spacing:-.03em}
 #bar nav{display:flex;gap:4px;height:100%}
 #bar nav button{border:0;background:none;font:500 14px var(--sans);color:var(--mut);padding:0 14px;cursor:pointer;border-bottom:3px solid transparent;margin-top:3px;border-radius:6px 6px 0 0}
-#bar nav button:hover{background:#F4F4F5;color:var(--ink)}
-#bar nav button.on{color:var(--pri-d);border-bottom-color:var(--pri)}
+#bar nav button:hover{background:var(--hov);color:var(--ink)}
+#bar nav button.on{color:var(--pri-t);border-bottom-color:var(--pri)}
 #bar .me{margin-left:auto;display:flex;align-items:center;gap:12px;font-size:14px;color:var(--mut)}
 main{max-width:1280px;margin:0 auto;padding:28px 24px 80px}
 /* controls */
 label{display:block;font-size:13px;font-weight:500;color:var(--mut);margin:12px 0 4px}
-input,textarea,select{width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:14px;color:inherit;background:#fff}
+input,textarea,select{width:100%;padding:10px 14px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:14px;color:inherit;background:var(--card)}
 input:focus,textarea:focus,select:focus{border-color:var(--pri);outline:0;box-shadow:0 0 0 3px #6366F11F}
 textarea{resize:vertical}
-input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:20px;height:20px;padding:0;margin:0 8px 0 0;border:0;border-radius:50%;background:#E5E7EB center/12px no-repeat;vertical-align:middle;cursor:pointer;transition:background-color .15s}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:20px;height:20px;padding:0;margin:0 8px 0 0;border:0;border-radius:50%;background:var(--chk) center/12px no-repeat;vertical-align:middle;cursor:pointer;transition:background-color .15s}
 input[type=checkbox]:checked{background-color:var(--pri);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.4 2.4 4.6-5' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:0 16px;border:1px solid var(--pri);border-radius:6px;background:var(--pri);color:#fff;font:500 14px var(--sans);cursor:pointer;text-decoration:none}
 .btn:hover{background:var(--pri-d);border-color:var(--pri-d)}
-.btn.sec{background:transparent;color:var(--ink);border-color:var(--line)}.btn.sec:hover{border-color:var(--neu);background:#F4F4F5}
+.btn.sec{background:transparent;color:var(--ink);border-color:var(--line)}.btn.sec:hover{border-color:var(--neu);background:var(--hov)}
 .btn.ok{background:#047857;border-color:#047857}.btn.ok:hover{background:#065F46;border-color:#065F46}
-.btn.bad{background:transparent;color:var(--bad);border-color:var(--bad)}.btn.bad:hover{background:#FEF2F2}
-.btn.sm{min-height:32px;padding:0 12px;font-size:13px}.btn{white-space:nowrap}
+.btn.bad{background:transparent;color:var(--bad);border-color:var(--bad)}.btn.bad:hover{background:var(--bad-bg)}
+.btn.sm{min-height:32px;padding:0 12px;font-size:13px}.btn.ico{padding:0;width:34px}.btn{white-space:nowrap}
 .btn:disabled{opacity:.4;cursor:not-allowed}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:20px;margin-bottom:20px}
 .panel>h2{margin-bottom:4px}.panel>.mut{margin:0 0 12px}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}
-.notice{background:#FFFBEB;border:1px solid #F59E0B66;border-radius:8px;padding:10px 14px;font-size:14px;margin-bottom:12px}
+.notice{background:var(--warn-bg);border:1px solid #F59E0B66;border-radius:8px;padding:10px 14px;font-size:14px;margin-bottom:12px}
 .empty-state{border:1px dashed var(--neu);border-radius:8px;padding:28px;text-align:center;color:var(--mut)}
 /* stage colours */
 .d-WAITING_FOR_IMAGE{--s:var(--c-img)}.d-IMAGE_UPLOADED{--s:var(--c-ready)}.d-REJECTED,.d-FAILED{--s:var(--bad)}
 .d-PENDING_APPROVAL{--s:var(--c-review)}.d-APPROVED,.d-PUBLISHING{--s:var(--c-ok)}.d-PUBLISHED{--s:var(--c-done)}
-.st{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:9999px;background:color-mix(in srgb,var(--s) 12%,#fff);color:color-mix(in srgb,var(--s) 62%,#000);font-size:12px;font-weight:500}
+.st{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:9999px;background:color-mix(in srgb,var(--s) 12%,var(--mixbg));color:color-mix(in srgb,var(--s) 62%,var(--mixfg));font-size:12px;font-weight:500}
 .st::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--s)}
 /* pipeline bar */
-.pipe{display:flex;height:10px;border-radius:5px;overflow:hidden;background:#EFEFF2;gap:2px}
+.pipe{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--soft);gap:2px}
 .pipe i{display:block;background:var(--s)}
 .legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px}
 /* campaign rows */
-.crow{display:grid;grid-template-columns:130px 1fr 260px 90px;gap:20px;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}.crow:hover{background:#F4F4F5}
+.crow{display:grid;grid-template-columns:130px 1fr 260px 90px;gap:20px;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}.crow:hover{background:var(--hov)}
 .crow:first-child{border-top:0}.crow b{font-variant-numeric:tabular-nums}
 /* contact sheet */
 .sheet-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px}
-.tile{background:#fff;border:1px solid var(--line);border-radius:12px;padding:0;overflow:hidden;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0;overflow:hidden;cursor:pointer;text-align:left;font:inherit;color:inherit}
 
-.tile .ph{position:relative;aspect-ratio:1/1;background:#F4F4F5;display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:13px;text-align:center;padding:10px;overflow:hidden}
+.tile .ph{position:relative;aspect-ratio:1/1;background:var(--hov);display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:13px;text-align:center;padding:10px;overflow:hidden}
 .tile .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.tile .no{position:absolute;left:0;top:0;background:var(--ink);color:#fff;font:500 12px var(--sans);padding:2px 8px;z-index:1}
+.tile .no{position:absolute;left:0;top:0;background:var(--ink);color:var(--on-ink);font:500 12px var(--sans);padding:2px 8px;z-index:1}
 .tile .tt{margin:12px 14px 8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;min-height:44px}
 .tile .st{margin:0 14px 14px}
 /* editor sheet */
 #ov{position:fixed;inset:0;z-index:40;background:#0A0A0A66;display:none}
 #ov.open{display:block}
-#pn{position:absolute;right:0;top:0;bottom:0;width:min(1020px,100%);background:var(--paper);display:flex;flex-direction:column;box-shadow:-12px 0 40px #0000002e}
+#pn{position:absolute;right:0;top:0;bottom:0;width:min(1020px,100%);background:var(--paper);display:flex;flex-direction:column;box-shadow:-12px 0 40px var(--shade)}
 #ov.open #pn{animation:slide .22s ease-out}
 @keyframes slide{from{transform:translateX(40px);opacity:.4}to{transform:none;opacity:1}}
-#pn header{display:flex;align-items:center;gap:14px;padding:14px 22px;background:#fff;border-bottom:1px solid var(--line)}
+#pn header{display:flex;align-items:center;gap:14px;padding:14px 22px;background:var(--card);border-bottom:1px solid var(--line)}
 #pn header h2{font:700 19px var(--disp);letter-spacing:-.03em}
 #pn .cl{margin-left:auto}
 #pn .bd{flex:1;overflow:auto;display:grid;grid-template-columns:minmax(260px,380px) 1fr;gap:24px;padding:22px;align-content:start}
-#pn .pv{width:100%;aspect-ratio:1/1;object-fit:cover;border:1px solid var(--line);background:#fff;display:block}
-#pn .ph{aspect-ratio:1/1;border:2px dashed var(--neu);display:flex;align-items:center;justify-content:center;text-align:center;color:var(--mut);padding:16px;background:#fff}
+#pn .pv{width:100%;aspect-ratio:1/1;object-fit:cover;border:1px solid var(--line);background:var(--card);display:block}
+#pn .ph{aspect-ratio:1/1;border:2px dashed var(--neu);display:flex;align-items:center;justify-content:center;text-align:center;color:var(--mut);padding:16px;background:var(--card)}
 #pn .acts{display:flex;flex-direction:column;gap:8px;margin-top:12px}
-#pn footer{background:#fff;border-top:1px solid var(--line);padding:12px 22px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+#pn footer{background:var(--card);border-top:1px solid var(--line);padding:12px 22px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
 .trk{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--mut)}
 .trk span{display:flex;align-items:center;gap:5px}
 .trk b{width:18px;height:18px;border-radius:50%;background:var(--neu);color:#fff;font-size:11px;display:inline-flex;align-items:center;justify-content:center}
-.trk .on{color:var(--pri-d);font-weight:500}.trk .on b{background:var(--pri)}.trk .dn b{background:var(--c-ok)}
+.trk .on{color:var(--pri-t);font-weight:500}.trk .on b{background:var(--pri)}.trk .dn b{background:var(--c-ok)}
 .trk hr{width:14px;border:0;border-top:1px solid var(--line);margin:0}
 #pn footer{justify-content:space-between}
-.stps{display:flex;background:#fff;border-bottom:1px solid var(--line);overflow-x:auto}
+.stps{display:flex;background:var(--card);border-bottom:1px solid var(--line);overflow-x:auto}
 .stp{flex:1;min-width:130px;border:0;background:none;padding:12px 10px;font:500 14px var(--sans);color:var(--mut);cursor:pointer;display:flex;gap:8px;align-items:center;justify-content:center;border-bottom:3px solid transparent;white-space:nowrap}
 .stp b{width:22px;height:22px;border-radius:50%;background:var(--neu);color:#fff;font-size:12px;display:inline-flex;align-items:center;justify-content:center}
-.stp.on{color:var(--pri-d);border-bottom-color:var(--pri)}.stp.on b{background:var(--pri)}
+.stp.on{color:var(--pri-t);border-bottom-color:var(--pri)}.stp.on b{background:var(--pri)}
 #pn .bd .one{grid-column:1/-1;max-width:720px}#pn .bd .two{grid-column:1/-1;display:grid;grid-template-columns:minmax(240px,420px) 1fr;gap:28px;align-items:start}
-.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#fff}
+.seg{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--card)}
 .seg button{flex:1;border:0;background:none;padding:10px 8px;font:500 14px var(--sans);cursor:pointer;color:var(--mut);min-height:44px}
 .seg button+button{border-left:1px solid var(--line)}.seg button.on{background:var(--pri);color:#fff}
-.fb{background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden;max-width:460px}
+.fb{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden;max-width:460px}
 .fb img{width:100%;display:block;aspect-ratio:1/1;object-fit:cover}
 .fbh{display:flex;gap:10px;align-items:center;padding:12px 14px}.fbh i{width:40px;height:40px;border-radius:50%;background:var(--line);display:block;flex:none}
 .fbt{padding:0 14px 12px;white-space:pre-wrap}.fbh2{color:#1877F2;margin-top:6px}
@@ -101,52 +106,58 @@ input[type=checkbox]:checked{background-color:var(--pri);background-image:url("d
 .ck.y b{background:var(--c-ok)}.ck.n b{background:var(--bad)}.ck.w b{background:var(--c-review)}
 /* examples + settings */
 .prints{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px}
-.print{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px}
+.print{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
 .print img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;margin-bottom:6px}
-.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:2px dashed #9C9C9C;border-radius:8px;padding:22px;cursor:pointer;background:#fff;text-align:center}
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:2px dashed var(--neu);border-radius:8px;padding:22px;cursor:pointer;background:var(--card);text-align:center}
 .drop:hover{border-color:var(--pri)}
 .setgrid{display:grid;grid-template-columns:200px 1fr;gap:28px}
 .subnav{display:flex;flex-direction:column;gap:2px;position:sticky;top:76px;align-self:start}
-.subnav button{border:0;background:none;text-align:left;padding:10px 12px;border-radius:6px;font:500 15px var(--sans);color:var(--mut);cursor:pointer;min-height:44px}.subnav button:not(.on):hover{background:#F4F4F5;color:var(--ink)}
-.subnav button.on{background:#6366F114;color:var(--pri-d)}
+.subnav button{border:0;background:none;text-align:left;padding:10px 12px;border-radius:6px;font:500 15px var(--sans);color:var(--mut);cursor:pointer;min-height:44px}.subnav button:not(.on):hover{background:var(--hov);color:var(--ink)}
+.subnav button.on{background:#6366F114;color:var(--pri-t)}
 .form{max-width:760px}
-.back{background:none;border:0;color:var(--pri-d);font:500 14px var(--sans);cursor:pointer;padding:0;margin-bottom:10px}
-.login{max-width:380px;margin:12vh auto;background:#fff;border:1px solid var(--line);border-radius:12px;padding:28px}
-#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:8px;z-index:60;display:none;font-size:14px}
+.back{background:none;border:0;color:var(--pri-t);font:500 14px var(--sans);cursor:pointer;padding:0;margin-bottom:10px}
+.login{max-width:380px;margin:12vh auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:28px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--on-ink);padding:10px 18px;border-radius:8px;z-index:60;display:none;font-size:14px}
 @media(max-width:900px){.crow{grid-template-columns:1fr;gap:6px}.setgrid{grid-template-columns:1fr}.subnav{flex-direction:row;overflow-x:auto;position:static}
  #pn .bd{grid-template-columns:1fr}#pn .bd .two{grid-template-columns:1fr}.stp{min-width:110px;padding:10px 6px;font-size:13px}.g2{grid-template-columns:1fr}#bar{gap:8px 12px;padding:8px 12px;height:auto;flex-wrap:wrap}#bar nav{order:3;width:100%;overflow-x:auto;height:44px}#bar nav button{white-space:nowrap}#bar .me span{display:none}#pn footer{padding:10px 14px}#pn header{padding:12px 14px}#pn .bd{padding:14px}#pn footer .go{margin-left:0;width:100%}.trk{flex-wrap:wrap}main{padding:20px 14px 80px}}
 
 .btn,.seg button,.stp,#bar nav button{transition:transform .12s ease,background-color .15s,border-color .15s,box-shadow .15s,color .15s}
 .btn:not(:disabled):hover{transform:translateY(-1px)}.btn:not(.sec):not(.bad):not(.ok):not(:disabled):hover{box-shadow:0 4px 12px #6366F159}
 .btn:not(:disabled):active{transform:scale(.97);box-shadow:none}
-.tile{transition:transform .2s ease,box-shadow .2s ease}.tile:hover{transform:translateY(-2px);box-shadow:0 8px 30px #00000014}
+.tile{transition:transform .2s ease,box-shadow .2s ease}.tile:hover{transform:translateY(-2px);box-shadow:0 8px 30px var(--shade)}
 .stp b{transition:background .2s,transform .2s}.stp.on b{transform:scale(1.12)}
 #toast{animation:toastin .2s ease-out}@keyframes toastin{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
 .btn.busy{pointer-events:none}.btn.busy::before{content:"";width:14px;height:14px;border:2px solid #ffffff66;border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}
 .btn.sec.busy::before,.btn.bad.busy::before{border-color:#0000002e;border-top-color:var(--ink)}@keyframes spin{to{transform:rotate(1turn)}}
-.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:96px;padding:14px;border:2px dashed #9C9C9C;border-radius:8px;background:#fff;color:var(--mut);text-align:center;cursor:pointer;transition:border-color .15s,background .15s,transform .15s}
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:96px;padding:14px;border:2px dashed var(--neu);border-radius:8px;background:var(--card);color:var(--mut);text-align:center;cursor:pointer;transition:border-color .15s,background .15s,transform .15s}
 .drop:hover,.drop.hot{border-color:var(--pri);background:#6366F110;color:var(--ink)}.drop.hot{transform:scale(1.01)}.drop b{color:var(--ink)}
 .savest{display:inline-flex;align-items:center;gap:6px;font-size:14px;color:var(--mut)}.savest.ok{color:var(--c-ok)}.savest.bad{color:var(--bad)}.savest.ok b{animation:pop .35s ease-out}@keyframes pop{0%{transform:scale(.4)}70%{transform:scale(1.25)}100%{transform:scale(1)}}
 .msgok{color:var(--c-ok)}.msgbad{color:var(--bad)}
 #prog{position:fixed;left:0;top:0;width:100%;height:3px;z-index:70;overflow:hidden;opacity:0;transition:opacity .2s;pointer-events:none}#prog.on{opacity:1}
 #prog::before,#job .jb::before{content:"";position:absolute;top:0;bottom:0;left:0;width:38%;border-radius:3px;background:linear-gradient(90deg,transparent,var(--pri),transparent);animation:barrun 1.1s ease-in-out infinite}
 @keyframes barrun{from{transform:translateX(-100%)}to{transform:translateX(265%)}}
-#job{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);z-index:65;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px #0000002e;padding:12px 16px 14px;width:min(360px,92vw);display:none}
+#job{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);z-index:65;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px var(--shade);padding:12px 16px 14px;width:min(360px,92vw);display:none}
 #job.on{display:block;animation:toastin .2s ease-out}#job .jl{display:flex;justify-content:space-between;gap:16px;font-size:14px}
-#job .jb{position:relative;height:6px;margin-top:9px;border-radius:3px;background:#EFEFF2;overflow:hidden}
+#job .jb{position:relative;height:6px;margin-top:9px;border-radius:3px;background:var(--soft);overflow:hidden}
 #app.loading{opacity:.5;pointer-events:none;transition:opacity .15s}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media(max-width:900px){.btn{min-height:44px}.btn.sm{min-height:40px}}
-</style></head><body>
+</style><script>try{document.documentElement.dataset.theme=localStorage.theme||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch(e){}</script></head><body>
 <header id="bar"></header><main id="app"></main>
 <div id="ov"><div id="pn" role="dialog" aria-modal="true"></div></div><div id="toast" role="status"></div><div id="prog"></div><div id="job" role="status"><div class="jl"><span id="jobt"></span><span id="jobs" class="mut"></span></div><div class="jb"></div></div>
 <script>
 const $=s=>document.querySelector(s), app=$('#app'), bar=$('#bar');
+// what the user last chose (tab, settings page, image source, theme) is kept in this browser and restored on the next visit
+function lsg(k,ok,d){try{const v=localStorage.getItem(k);return ok.includes(v)?v:d}catch(e){return d}}
+function lss(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+const MOON='<svg width=16 height=16 viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',SUN='<svg width=16 height=16 viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round><circle cx=12 cy=12 r=4 /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const themeBtn=()=>`<button class="btn sec sm ico" id=themeb onclick="toggleTheme()" title="${document.documentElement.dataset.theme==='dark'?'เปลี่ยนเป็นโหมดสว่าง':'เปลี่ยนเป็นโหมดมืด'}" aria-label="สลับโหมดมืดและสว่าง">${document.documentElement.dataset.theme==='dark'?SUN:MOON}</button>`;
+function toggleTheme(){const h=document.documentElement,d=h.dataset.theme==='dark'?'light':'dark';h.classList.add('tx');h.dataset.theme=d;lss('theme',d);$('#themeb').outerHTML=themeBtn();setTimeout(()=>h.classList.remove('tx'),350)}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ST={WAITING_FOR_IMAGE:'ยังไม่มีภาพ',IMAGE_UPLOADED:'พร้อมส่งอนุมัติ',PENDING_APPROVAL:'รออนุมัติ',APPROVED:'อนุมัติแล้ว',PUBLISHING:'กำลังโพสต์',PUBLISHED:'โพสต์แล้ว',REJECTED:'ถูกปฏิเสธ',FAILED:'โพสต์ไม่สำเร็จ'};
 const ORDER=['WAITING_FOR_IMAGE','IMAGE_UPLOADED','REJECTED','FAILED','PENDING_APPROVAL','APPROVED','PUBLISHING','PUBLISHED'];
 const st=s=>`<span class="st d-${s}">${ST[s]||s}</span>`;
-let CF=null,S=null,tab='camp',sub='text',C=null,openN=0,t0;
+let CF=null,S=null,tab=lsg('tab',['camp','ex','set'],'camp'),sub=lsg('sub',['text','image','styles','poster','assets','know','fb','md','users','data','update'],'text'),C=null,openN=0,t0;
 const ERRTH={'bad credentials':'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง','locked, try later':'ล็อกอินผิดหลายครั้ง ลองใหม่ภายหลัง','password too short':'รหัสผ่านต้องยาวอย่างน้อย 10 ตัวอักษร','not an image':'ไฟล์นี้ไม่ใช่ภาพ','PNG/JPG/WEBP only':'รองรับเฉพาะ PNG, JPG, WEBP','image too large':'ไฟล์ภาพใหญ่เกินไป','needs image and caption first':'ต้องมีภาพและข้อความก่อนส่งอนุมัติ','not pending approval':'โพสต์นี้ไม่ได้อยู่ในสถานะรออนุมัติ','not approved':'โพสต์นี้ยังไม่ได้รับอนุมัติ','post already publishing/published':'โพสต์นี้กำลังโพสต์หรือโพสต์แล้ว','publish failed; check the Page before retrying':'โพสต์ไม่สำเร็จ ตรวจที่หน้าเพจก่อนลองใหม่','posts must be 1-31':'จำนวนโพสต์ต้องอยู่ระหว่าง 1–31','bad time (need ISO-8601 with timezone)':'รูปแบบเวลาไม่ถูกต้อง','time must be in the future (within 1 year)':'ต้องเลือกเวลาในอนาคต (ไม่เกิน 1 ปี)'};
 const ERRPRE=[['Facebook failed','เชื่อม Facebook ไม่สำเร็จ ตรวจที่ ตั้งค่า > Facebook'],['image AI failed','สร้างภาพไม่สำเร็จ ตรวจ API หรือเซิร์ฟเวอร์ภาพที่ ตั้งค่า > สร้างภาพ'],['vision AI failed','ให้ AI อ่านภาพไม่สำเร็จ ตรวจโมเดลอ่านภาพที่ ตั้งค่า > ข้อความ AI'],['AI failed','AI เขียนข้อความไม่สำเร็จ ตรวจ Ollama ที่ ตั้งค่า > ข้อความ AI']];
 function toast(m){m=ERRTH[m]||(ERRPRE.find(([k])=>String(m).startsWith(k))||[])[1]||m;const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t0);t0=setTimeout(()=>t.style.display='none',2600)}
@@ -173,7 +184,7 @@ const J=(m,p,b,busy)=>api(p,{method:m,headers:{'Content-Type':'application/json'
 const post=(p,b,busy)=>J('POST',p,b,busy);
 const pipe=c=>`<div class=pipe>${ORDER.filter(k=>c[k]).map(k=>`<i class="d-${k}" style="flex:${c[k]}" title="${ST[k]} ${c[k]}"></i>`).join('')}</div>`;
 const legend=c=>`<div class=legend>${ORDER.filter(k=>c[k]).map(k=>`<span class="st d-${k}">${ST[k]} ${c[k]}</span>`).join('')}</div>`;
-function loginView(){CF=null;bar.innerHTML='<span class=brand>AI Content</span>';
+function loginView(){CF=null;bar.innerHTML='<span class=brand>AI Content</span><div class=me>'+themeBtn()+'</div>';
  app.innerHTML=`<div class=login><h1 style="font-size:24px;margin-bottom:14px">เข้าสู่ระบบ</h1><label>ชื่อผู้ใช้</label><input id=u autocomplete=username>
  <label>รหัสผ่าน</label><input id=p type=password autocomplete=current-password onkeydown="if(event.key==='Enter')doLogin()"><div style="margin-top:18px"><button class=btn onclick="doLogin()">เข้าสู่ระบบ</button></div></div>`}
 async function doLogin(){await post('login',{username:$('#u').value,password:$('#p').value});start()}
@@ -181,9 +192,9 @@ async function logout(){await post('logout');closeSheet();loginView()}
 async function start(){CF=await api('config');const adm=CF.role==='admin';
  const nv=(k,l)=>`<button class="${tab===k?'on':''}" onclick="go('${k}')">${l}</button>`;
  bar.innerHTML=`<span class=brand>AI Content</span><nav>${nv('camp','แคมเปญ')}${adm?nv('ex','ตัวอย่างภาพ')+nv('set','ตั้งค่า'):''}</nav>
- <div class=me><span>${esc(CF.username)} (${adm?'แอดมิน':'ผู้ใช้'})</span>${CF.auto?'':'<button class="btn sec sm" onclick="logout()">ออกจากระบบ</button>'}</div>`;
+ <div class=me>${themeBtn()}<span>${esc(CF.username)} (${adm?'แอดมิน':'ผู้ใช้'})</span>${CF.auto?'':'<button class="btn sec sm" onclick="logout()">ออกจากระบบ</button>'}</div>`;
  ({camp:list,ex:examples,set:settings}[adm?tab:'camp'])();bridge()}
-function go(t){if(ST0)autoSave();app.classList.add('loading');tab=t;C=null;closeSheet();start()}
+function go(t){if(ST0)autoSave();app.classList.add('loading');tab=t;lss('tab',t);C=null;closeSheet();start()}
 /* ===== แคมเปญ ===== */
 async function list(){C=null;app.classList.add('loading');const [cs,S0,au]=await Promise.all([api('campaigns'),CF.role==='admin'?api('settings'):null,api('auto')]);
  app.innerHTML=`<h1>แคมเปญ</h1><p class=lead>ให้ AI เขียนโพสต์ทั้งชุด แล้วตรวจภาพ ส่งอนุมัติ และโพสต์ขึ้น Facebook ทีละโพสต์</p>
@@ -192,11 +203,11 @@ async function list(){C=null;app.classList.add('loading');const [cs,S0,au]=await
  <div class=g2><div><label>ชื่อแคมเปญ <span class=mut>(เว้นว่างให้ AI คิดให้)</span></label><input id=t><label>เป้าหมาย</label><input id=o></div>
  <div><label>กลุ่มเป้าหมาย</label><input id=a><label>อยากได้ภาพแบบไหน (สั้น ๆ)</label><input id=vn placeholder="เช่น สว่างสดใส ช่างยิ้มแย้ม ถ่ายในโรงงานตอนกลางวัน"><div class=g2><div><label>จำนวนโพสต์</label><input id=n type=number value=7 min=1 max=31></div>
  <div><label>สไตล์ภาพ</label><select id=st><option value="">ไม่กำหนด</option>${CF.styles.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></div></div></div></div>
- ${(CF.assets||[]).length?`<label>ใส่ในภาพ (เลือกได้หลายอัน)</label><div class=row style="flex-wrap:wrap;gap:10px">${CF.assets.map(a=>`<label style="display:flex;align-items:center;gap:8px;border:1px solid #d9dde3;border-radius:10px;padding:6px 10px;margin:0;cursor:pointer"><input type=checkbox class=asel value=${a.id} style="width:auto;margin:0"><img src="/api/assets/${a.id}/image" alt="" style="width:36px;height:36px;object-fit:cover;border-radius:6px"><span>${esc(a.name)} <span class=mut>${KIND[a.kind]||''}</span></span></label>`).join('')}</div>`:''}
+ ${(CF.assets||[]).length?`<label>ใส่ในภาพ (เลือกได้หลายอัน)</label><div class=row style="flex-wrap:wrap;gap:10px">${CF.assets.map(a=>`<label style="display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin:0;cursor:pointer"><input type=checkbox class=asel value=${a.id} style="width:auto;margin:0"><img src="/api/assets/${a.id}/image" alt="" style="width:36px;height:36px;object-fit:cover;border-radius:6px"><span>${esc(a.name)} <span class=mut>${KIND[a.kind]||''}</span></span></label>`).join('')}</div>`:''}
  <div class=row style="margin-top:16px"><button class=btn id=mkb onclick="mk()">สร้างแคมเปญด้วย AI</button><span class=mut>ใช้เวลาตั้งแต่ไม่กี่วินาทีถึงหลายนาที ตามโมเดล</span></div>
  <div class=panel style="margin:16px 0 0"><h3>หรือตั้งเวลาให้สร้างแคมเปญอัตโนมัติ</h3><p class=mut>ใช้ข้อมูลในฟอร์มด้านบนทั้งหมด ถึงเวลาเว็บจะให้ AI สร้างแคมเปญให้เอง (ต้องเปิดโปรแกรมและเปิด AI ไว้ตอนถึงเวลา) แล้วคุณตรวจและอนุมัติทีหลัง ถ้าเว้นชื่อว่าง AI จะคิดชื่อใหม่ทุกครั้งโดยไม่ซ้ำกับของเดิม</p>
   <div class=row><input id=arw type=datetime-local style="margin:0;max-width:240px"><select id=arr style="margin:0;max-width:180px"><option value="">ครั้งเดียว</option><option value=daily>ทุกวัน (เวลาเดิม)</option><option value=weekly>ทุกสัปดาห์ (วัน-เวลาเดิม)</option></select><button class="btn sec" onclick="addAuto(this)">ตั้งเวลาสร้าง</button></div>
-  ${au.length?`<div style="margin-top:12px">${au.map(x=>`<div class=crow><b>${thTime(x.run_at)}</b><div>${esc(x.title||'AI คิดชื่อให้')}${x.repeat?' · '+(x.repeat==='daily'?'ทุกวัน':'ทุกสัปดาห์'):''}</div><div class=mut>${x.status==='running'?'กำลังสร้าง…':x.status==='done'?`สร้างแล้ว <a href="#" onclick="view('${esc(x.campaign_id)}');return false">${esc(x.campaign_id)}</a>`:x.status==='failed'?'<span style="color:#b91c1c">ไม่สำเร็จ: '+esc(x.error)+'</span>':(x.error?'<span style="color:#b91c1c">ครั้งก่อนไม่สำเร็จ: '+esc(x.error)+'</span>':'รอถึงเวลา')}</div><button class="btn sec sm" onclick="delAuto(${x.id})">ลบ</button></div>`).join('')}</div>`:''}</div></details>
+  ${au.length?`<div style="margin-top:12px">${au.map(x=>`<div class=crow><b>${thTime(x.run_at)}</b><div>${esc(x.title||'AI คิดชื่อให้')}${x.repeat?' · '+(x.repeat==='daily'?'ทุกวัน':'ทุกสัปดาห์'):''}</div><div class=mut>${x.status==='running'?'กำลังสร้าง…':x.status==='done'?`สร้างแล้ว <a href="#" onclick="view('${esc(x.campaign_id)}');return false">${esc(x.campaign_id)}</a>`:x.status==='failed'?'<span style="color:var(--bad)">ไม่สำเร็จ: '+esc(x.error)+'</span>':(x.error?'<span style="color:var(--bad)">ครั้งก่อนไม่สำเร็จ: '+esc(x.error)+'</span>':'รอถึงเวลา')}</div><button class="btn sec sm" onclick="delAuto(${x.id})">ลบ</button></div>`).join('')}</div>`:''}</div></details>
  <div class=panel><h2>แคมเปญทั้งหมด</h2><p class=mut>${cs.length} รายการ</p>${cs.length?cs.map(c=>`<div class=crow><b>${esc(c.id)}</b><div>${esc(c.title)}</div><div>${pipe(c.counts)}${legend(c.counts)}</div><button class="btn sec sm" onclick="view('${esc(c.id)}')">เปิด</button></div>`).join(''):'<div class=empty-state>ยังไม่มีแคมเปญ กรอกฟอร์มด้านบนเพื่อสร้างแคมเปญแรก</div>'}</div>`}
 function thTime(z){return new Date(z).toLocaleString('th-TH',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}
 async function addAuto(b){const v=$('#arw').value;if(!v){toast('เลือกวันและเวลาก่อน');return}b.disabled=true;
@@ -219,7 +230,7 @@ async function delCamp(){const pub=C.posts.filter(p=>p.status==='PUBLISHED').len
  if(!confirm(`ลบแคมเปญ "${C.title}" และโพสต์ ${C.posts.length} รายการ รวมถึงภาพ?\n${pub?`มี ${pub} โพสต์ที่โพสต์ขึ้น Facebook แล้ว (โพสต์บน Facebook จะไม่ถูกลบ)\n`:''}ลบแล้วกู้คืนไม่ได้`))return;
  await api('campaigns/'+C.id,{method:'DELETE'});toast('ลบแคมเปญแล้ว');list()}
 const STEPS4=[['1','สร้างคอนเทนต์'],['2','สร้างภาพ'],['3','ตรวจสอบ'],['4','โพสต์และตั้งเวลา']];
-let stepN=1,SRC='api';
+let stepN=1,SRC=lsg('src',['api','local','md'],'api');
 const defStep=s=>({WAITING_FOR_IMAGE:2,IMAGE_UPLOADED:3,REJECTED:3,FAILED:3,PENDING_APPROVAL:3,APPROVED:4,PUBLISHING:4,PUBLISHED:4}[s]||1);
 const bkk=iso=>new Date(iso).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const curP=()=>C.posts.find(x=>x.n===openN);
@@ -272,7 +283,7 @@ function openPost(n,step){const sc=$('#pn .bd')?.scrollTop||0,same=lastN===n&&la
  $('#pn').innerHTML=`<header><h2>โพสต์ ${n}</h2>${st(s)}<button class="btn sec sm cl" onclick="closeSheet()" aria-label="ปิด">ปิด</button></header><nav class=stps>${tabs}</nav><div class=bd>${body}</div>
  <footer><button class="btn sec" ${stepN>1?'':'disabled'} onclick="goStep(${stepN-1})">ย้อนกลับ</button><span class=mut>ขั้นตอน ${stepN} จาก 4</span><button class="btn go" ${stepN<4?'':'disabled'} onclick="goStep(${stepN+1})">ถัดไป</button></footer>`;
  lastN=n;lastStep=stepN;if(same)$('#pn .bd').scrollTop=sc;$('#ov').classList.add('open');document.body.style.overflow='hidden';$('.stp.on').scrollIntoView({inline:'center',block:'nearest'});if(stepN===2&&SRC==='md')mdLoad()}
-async function setSrc(k){await flush();SRC=k;openPost(openN,2)}
+async function setSrc(k){await flush();SRC=k;lss('src',k);openPost(openN,2)}
 async function chkFB(b){const m=$('#fbMsg');b.classList.add('busy');m.className='';m.textContent='กำลังตรวจสอบ…';
  busyOn('กำลังตรวจสอบ Facebook…');try{await autoSave();const r=await fetch('/api/facebook/check',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({page_id:S.facebook.page_id||'',token:''})});const d=await r.json().catch(()=>({}));
   if(r.ok){m.className='msgok';m.textContent='✓ เชื่อมต่อเพจ “'+d.name+'” สำเร็จ'}else{m.className='msgbad';m.textContent='เชื่อมต่อไม่ได้: '+String(d.detail||r.status).replace(/^Facebook failed: /,'')}}
@@ -293,8 +304,8 @@ document.addEventListener('paste',e=>{if(!$('#ov').classList.contains('open')||!
  const it=[...(e.clipboardData?.items||[])].find(x=>x.type.startsWith('image/'));if(!it)return;e.preventDefault();up(it.getAsFile())});
 async function mdLoad(save){if(save)await flush();const r=await fetch('/api/'+pb()+'/md',{credentials:'same-origin'});const t=$('#mdt');if(t)t.value=await r.text()}
 /* Poster text is printed here, in the browser, so Thai spelling and contact details are exact (image AIs garble them). */
-function bkNote(){const b=CF.backup||{};if(!b.on)return '<span style="color:#b45309">ยังไม่ได้เปิดสำรองข้อมูลบนคลาวด์ ข้อมูลอาจหายเมื่อเซิร์ฟเวอร์รีสตาร์ต</span>';
- return b.error?'<span style="color:#b91c1c">สำรองข้อมูลบนคลาวด์ผิดพลาด: '+esc(b.error)+'</span>':'สำรองข้อมูลบนคลาวด์: เปิดอยู่'+(b.last?' · ล่าสุด '+new Date(b.last*1000).toLocaleTimeString('th-TH'):'')}
+function bkNote(){const b=CF.backup||{};if(!b.on)return '<span style="color:var(--warn-t)">ยังไม่ได้เปิดสำรองข้อมูลบนคลาวด์ ข้อมูลอาจหายเมื่อเซิร์ฟเวอร์รีสตาร์ต</span>';
+ return b.error?'<span style="color:var(--bad)">สำรองข้อมูลบนคลาวด์ผิดพลาด: '+esc(b.error)+'</span>':'สำรองข้อมูลบนคลาวด์: เปิดอยู่'+(b.last?' · ล่าสุด '+new Date(b.last*1000).toLocaleTimeString('th-TH'):'')}
 function campAssets(){const ids=(C?.asset_ids||'').split(',').filter(Boolean).map(Number);return(CF.assets||[]).filter(a=>ids.includes(a.id))}
 function pcolors(){const h=(CF.poster_cfg?.colors||'').match(/#[0-9a-fA-F]{6}/g)||[];return{accent:h[0]||'#F26B21',base:h[1]||'#0B2A5B'}}
 function wrapTh(ctx,runs,maxW){ // runs: [{t,hl}] -> lines of [{w,hl}]; Thai has no spaces, so break on Intl.Segmenter words
@@ -373,11 +384,11 @@ async function delEx(id){if(confirm('ลบภาพตัวอย่างน�
 /* ===== ตั้งค่า ===== */
 async function settings(){S=await api('settings');drawSet()}
 const KIND={logo:'โลโก้',person:'คน',outfit:'เสื้อผ้า/ชุด',other:'อื่น ๆ'};
-const SUBS=[['text','ข้อความ AI'],['image','สร้างภาพ'],['styles','สไตล์ภาพ'],['poster','โปสเตอร์'],['assets','องค์ประกอบ'],['know','Prompt'],['fb','Facebook'],['md','เทมเพลตไฟล์ .md'],['users','ผู้ใช้'],['update','อัปเดตโปรแกรม']];
+const SUBS=[['text','ข้อความ AI'],['image','สร้างภาพ'],['styles','สไตล์ภาพ'],['poster','โปสเตอร์'],['assets','องค์ประกอบ'],['know','Prompt'],['fb','Facebook'],['md','เทมเพลตไฟล์ .md'],['users','ผู้ใช้'],['data','ที่เก็บข้อมูล'],['update','อัปเดตโปรแกรม']];
 function set(path,v){const k=path.split('.');let o=S;for(const x of k.slice(0,-1))o=o[x];o[k.at(-1)]=v;dirty()}
 let ST0=0;const savest=(c,t)=>{const e=$('#saveSt');if(e){e.className='savest '+c;e.innerHTML=t}};
 function dirty(){clearTimeout(ST0);savest('','กำลังพิมพ์…');ST0=setTimeout(autoSave,900)}
-function chg(){drawSet();dirty()}
+function chg(){lss('sub',sub);drawSet();dirty()}
 async function autoSave(){clearTimeout(ST0);ST0=0;savest('','กำลังบันทึก…');
  try{await J('PUT','settings',S);for(const k of ['image','image_local','facebook'])if(S[k]&&S[k].key){S[k].key=null;S[k].key_set=true}CF=await api('config');savest('ok','<b>✓</b> บันทึกแล้ว')}
  catch(e){savest('bad','บันทึกไม่ได้: '+(LASTERR||'ตรวจค่าที่กรอก'))}}
@@ -396,7 +407,8 @@ function drawSet(){const sv=`<div class=row style="margin-top:16px"><button clas
   <div class=g2><div><label>ชื่อ</label><input id=asn placeholder="เช่น ช่างสมชาย / เสื้อโปโล GURUIT"></div><div><label>ประเภท</label><select id=ask>${Object.entries(KIND).map(([k,v])=>`<option value=${k}>${v}</option>`).join('')}</select></div></div>
   <label>คำอธิบายให้ AI ภาพ (ภาษาอังกฤษดีที่สุด)</label><input id=asd placeholder="เช่น Thai man in his 30s, short black hair, navy polo shirt with a logo on the chest">
   <label class=drop style="margin-top:14px"><b>เลือกไฟล์ภาพ</b><span class=mut>PNG / JPG / WEBP</span><input type=file hidden accept="image/png,image/jpeg,image/webp" onchange="addAsset(this.files[0])"></label>
-  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:16px">${(CF.assets||[]).map(a=>`<div class=panel style="margin:0"><img src="/api/assets/${a.id}/image" alt="" style="width:100%;height:120px;object-fit:contain;background:#f3f4f6;border-radius:8px"><input id=an${a.id} value="${esc(a.name)}"><select id=ak${a.id}>${Object.entries(KIND).map(([k,v])=>`<option value=${k} ${a.kind===k?'selected':''}>${v}</option>`).join('')}</select><textarea id=ad${a.id} rows=3>${esc(a.description)}</textarea><div class=row style="margin-top:8px"><button class="btn sec sm" onclick="saveAsset(${a.id})">บันทึก</button><button class="btn bad sm" onclick="delAsset(${a.id})">ลบ</button></div></div>`).join('')||'<div class=empty-state>ยังไม่มีองค์ประกอบ เพิ่มโลโก้ รูปคน หรือชุดที่ใช้บ่อย</div>'}</div>`;
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:16px">${(CF.assets||[]).map(a=>`<div class=panel style="margin:0"><img src="/api/assets/${a.id}/image" alt="" style="width:100%;height:120px;object-fit:contain;background:var(--hov);border-radius:8px"><input id=an${a.id} value="${esc(a.name)}"><select id=ak${a.id}>${Object.entries(KIND).map(([k,v])=>`<option value=${k} ${a.kind===k?'selected':''}>${v}</option>`).join('')}</select><textarea id=ad${a.id} rows=3>${esc(a.description)}</textarea><div class=row style="margin-top:8px"><button class="btn sec sm" onclick="saveAsset(${a.id})">บันทึก</button><button class="btn bad sm" onclick="delAsset(${a.id})">ลบ</button></div></div>`).join('')||'<div class=empty-state>ยังไม่มีองค์ประกอบ เพิ่มโลโก้ รูปคน หรือชุดที่ใช้บ่อย</div>'}</div>`;
+ if(sub==='data')h=`<h2>ที่เก็บข้อมูล</h2><div id=stbox><p class=mut>กำลังตรวจสอบ…</p></div>`;
  if(sub==='update')h=`<h2>อัปเดตโปรแกรม</h2><div id=updbox><p class=mut>กำลังตรวจสอบ…</p></div>`;
  if(sub==='poster')h=`<h2>โปสเตอร์</h2><p class=mut>ทำให้ prompt ภาพและไฟล์ .md เป็นแบบโปสเตอร์มีข้อความ เพื่อเอาไปสร้างภาพในโปรแกรม AI อื่น (หรือ API ที่เขียนตัวอักษรได้) AI จะเขียนหัวข้อ จุดขาย และข้อเสนอให้ทุกโพสต์ ส่วนโลโก้ สี และข้อมูลติดต่อใช้ค่าด้านล่างเหมือนกันทุกโพสต์</p>
   <label style="display:flex;align-items:center"><input type=checkbox ${S.poster.on?'checked':''} onchange="set('poster.on',this.checked)">เปิดโหมดโปสเตอร์ (มีผลกับแคมเปญที่สร้างต่อจากนี้)</label>
@@ -420,17 +432,29 @@ function drawSet(){const sv=`<div class=row style="margin-top:16px"><button clas
   <div class=row style="margin-top:12px"><button class="btn sec" onclick="S.knowledge.push({id:'k'+rid(),title:'prompt ใหม่',body:'',on:true});chg()">เพิ่มชุด prompt</button></div>${sv}`;
  if(sub==='md')h=`<h2>เทมเพลตไฟล์ .md</h2><p class=mut>ตัวแปรที่ใช้ได้: {campaign_id} {post_id} {topic} {objective} {audience} {style} {references} {image_prompt} {size} {negative} {caption} {hashtags} {status}</p>${area('md_template',S.md_template,18)}${sv}`;
  if(sub==='users')h=`<h2>ผู้ใช้</h2><p class=mut>ผู้ใช้ทั่วไปสร้างแคมเปญและส่งอนุมัติได้ แต่อนุมัติหรือโพสต์เองไม่ได้</p><div class=g2><div><label>ชื่อผู้ใช้</label><input id=nu></div><div><label>รหัสผ่าน (อย่างน้อย 10 ตัว)</label><input id=np type=password autocomplete=new-password></div></div><div style="margin-top:16px"><button class=btn onclick="addUser()">เพิ่มผู้ใช้</button></div>`;
- app.innerHTML=`<h1>ตั้งค่า</h1><p class=lead>ปรับโมเดล API สไตล์ Prompt และเทมเพลตของระบบ · ${bkNote()}</p><div class=setgrid><div class=subnav>${SUBS.map(([k,l])=>`<button class="${sub===k?'on':''}" onclick="sub='${k}';chg()">${l}</button>`).join('')}</div><div class=form>${h}</div></div>`;if(sub==='update')updStatus()}
+ app.innerHTML=`<h1>ตั้งค่า</h1><p class=lead>ปรับโมเดล API สไตล์ Prompt และเทมเพลตของระบบ · ${bkNote()}</p><div class=setgrid><div class=subnav>${SUBS.map(([k,l])=>`<button class="${sub===k?'on':''}" onclick="sub='${k}';chg()">${l}</button>`).join('')}</div><div class=form>${h}</div></div>`;if(sub==='update')updStatus();if(sub==='data')stStatus()}
+async function waitRestart(sel,msg){$(sel).innerHTML='<p class=msgok>✓ '+msg+' กำลังรีสตาร์ต…</p>';await nap(3000);for(let i=0;i<60;i++){try{const x=await fetch('/api/config',{credentials:'same-origin'});if(x.status===200||x.status===401){location.reload();return}}catch(e){}await nap(2000)}
+ $(sel).innerHTML='<p class=msgbad>รอนานเกินไป ลองรีเฟรชหน้านี้ หรือเปิด start.cmd ใหม่</p>'}
+const mb=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
+async function stStatus(){const box=$('#stbox');if(!box)return;let d;try{d=await api('storage')}catch(e){box.innerHTML='<p class=msgbad>ตรวจสอบไม่ได้</p>';return}
+ box.innerHTML=`<p class=mut>ข้อมูลทั้งหมด (ผู้ใช้ แคมเปญ การตั้งค่า token รูปโพสต์ องค์ประกอบ ตัวอย่างภาพ) อยู่ในโฟลเดอร์เดียว รวม ${mb(d.total)}</p>
+ <div class=panel><h3>โฟลเดอร์ปัจจุบัน</h3><p><code>${esc(d.data)}</code></p>${d.parts.map(x=>`<div class=ck style="justify-content:space-between"><span>${esc(x.name)}<br><code class=mut>${esc(x.path)}</code></span><span class=mut>${mb(x.size)}</span></div>`).join('')}
+ <p class=mut style="margin-top:12px">ไฟล์ลับของระบบ (.env เก็บรหัสลงชื่อเข้าใช้และที่อยู่ Ollama) อยู่ที่ <code>${esc(d.env)}</code> ไม่ย้ายตามโฟลเดอร์ข้อมูล ถ้าหายแค่ต้องล็อกอินใหม่</p></div>
+ ${d.can_move?`<div class=panel><h3>ย้ายไปที่อื่น</h3><p class=mut>เช่น ไดรฟ์ D ที่ใหญ่กว่า โฟลเดอร์ใหม่ต้องยังไม่มี หรือเป็นโฟลเดอร์ว่าง ระบบคัดลอกข้อมูลไปให้ ของเดิมยังอยู่เป็นสำรอง (ลบเองได้ภายหลัง) แล้วรีสตาร์ตโปรแกรมเอง</p>
+ <label>โฟลเดอร์ใหม่ (ตำแหน่งเต็ม)</label><input id=mvp placeholder="เช่น D:\AIContentData"><div class=row style="margin-top:12px"><button class=btn onclick="stMove(this)">ย้ายและรีสตาร์ต</button></div><div id=mvmsg></div></div>`
+ :`<div class=notice>${d.why==='pinned'?'ตำแหน่งนี้ถูกกำหนดด้วยตัวแปร DATA_DIR นอกโปรแกรม จึงย้ายจากหน้านี้ไม่ได้':'ย้ายจากหน้านี้ได้เมื่อเปิดด้วย start.cmd หรือไอคอน AI Content เท่านั้น'}</div>`}`}
+async function stMove(b){const p=$('#mvp').value.trim();if(!p){toast('ใส่โฟลเดอร์ใหม่ก่อน');return}
+ if(!confirm('คัดลอกข้อมูลไปที่\n'+p+'\nแล้วรีสตาร์ตโปรแกรมใช่ไหม?'))return;
+ b.disabled=true;$('#mvmsg').innerHTML='';try{await post('storage/move',{path:p},'กำลังคัดลอกข้อมูล…');await waitRestart('#mvmsg','คัดลอกแล้ว')}catch(e){b.disabled=false;$('#mvmsg').innerHTML='<p class=msgbad>'+esc(LASTERR||'ย้ายไม่สำเร็จ')+'</p>'}}
 async function updStatus(){const box=$('#updbox');if(!box)return;let d;try{d=await api('update')}catch(e){box.innerHTML='<p class=msgbad>ตรวจสอบไม่ได้</p>';return}
  const G='<p class=mut>วิธีติดตั้งแบบที่อัปเดตได้ (ครั้งเดียว): ติดตั้ง Git แล้วดึงโปรแกรมจาก GitHub ด้วย git clone ย้ายโฟลเดอร์ <b>data</b> และไฟล์ <b>.env</b> จากโฟลเดอร์เดิมมาใส่ในโฟลเดอร์ใหม่ จากนั้นเปิดด้วย start.cmd รายละเอียดอยู่ในไฟล์ USAGE.md หัวข้อ "อัปเดตผ่าน Git"</p>';
  if(!d.ok){box.innerHTML=d.why==='cloud'?'<p class=mut>เว็บบนคลาวด์ (Render) อัปเดตเองเมื่อมีการ push ขึ้น GitHub ไม่ต้องกดที่นี่</p>':d.why==='no-git'?'<p class=msgbad>ยังไม่ได้ติดตั้ง Git บนเครื่องนี้</p>'+G:'<p class=msgbad>โฟลเดอร์นี้ไม่ได้มาจาก git clone จึงอัปเดตจากปุ่มไม่ได้</p>'+G;return}
  const ver=`<p class=mut>เวอร์ชันตอนนี้: <b>${esc(d.commit)}</b> ${esc(d.subject)} · ${d.date?new Date(d.date).toLocaleDateString('th-TH'):''}</p>`;
  if(d.error){box.innerHTML=ver+'<p class=msgbad>ตรวจหาอัปเดตไม่ได้: '+esc(d.error)+'</p><p class=mut>ถ้าเป็นเพราะยังไม่ได้ล็อกอิน GitHub ให้เปิด PowerShell ในโฟลเดอร์โปรแกรมแล้วรัน git fetch หนึ่งครั้งเพื่อล็อกอิน</p><div class=row style="margin-top:10px"><button class="btn sec" onclick="updStatus()">ตรวจอีกครั้ง</button></div>';return}
- box.innerHTML=ver+(d.behind?`<p><b>มีอัปเดตใหม่ ${d.behind} รายการ</b></p><ul class=mut>${d.incoming.map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>${d.dirty?'<p class=msgbad>มีไฟล์ในโปรแกรมที่ถูกแก้ไขในเครื่องนี้ อาจอัปเดตไม่ผ่าน</p>':''}<p class=mut>ข้อมูล (data) และไฟล์ตั้งค่า (.env) ไม่ถูกแตะ ${d.launcher?'โปรแกรมจะรีสตาร์ตตัวเอง ใช้เวลาประมาณครึ่งนาที':'ต้องปิดแล้วเปิดโปรแกรมใหม่เองหลังอัปเดต (เปิดด้วย start.cmd จะรีสตาร์ตให้อัตโนมัติ)'}</p><div class=row style="margin-top:10px"><button class=btn onclick="updApply(this)">อัปเดตเดี๋ยวนี้</button></div>`:'<p class=msgok>✓ เป็นเวอร์ชันล่าสุดแล้ว</p><div class=row style="margin-top:10px"><button class="btn sec" onclick="updStatus()">ตรวจอีกครั้ง</button></div>')}
+ box.innerHTML=ver+(d.behind?`<p><b>มีอัปเดตใหม่ ${d.behind} รายการ</b></p><ul class=mut>${d.incoming.map(x=>'<li>'+esc(x)+'</li>').join('')}</ul>${d.dirty?'<p class=msgbad>มีไฟล์ในโปรแกรมที่ถูกแก้ไขในเครื่องนี้ อาจอัปเดตไม่ผ่าน</p>':''}<details class=mut style="margin:8px 0"><summary style="cursor:pointer">ปุ่มอัปเดตทำอะไรบ้าง</summary><ol><li>สำเนาฐานข้อมูลเก็บไว้ที่โฟลเดอร์ข้อมูล backups (เก็บ 7 ชุดล่าสุด)</li><li>ดึงเฉพาะโค้ดใหม่จาก GitHub (git pull) ถ้ามีไฟล์โปรแกรมที่แก้ในเครื่องชนกัน จะหยุดและแจ้งเตือน ยังใช้เวอร์ชันเดิมต่อได้</li><li>ติดตั้งไลบรารีที่เวอร์ชันใหม่ต้องใช้</li><li>รีสตาร์ตโปรแกรมเอง หน้านี้จะโหลดใหม่เมื่อพร้อม</li></ol></details><p class=mut>ข้อมูล (data) และไฟล์ตั้งค่า (.env) ไม่ถูกแตะ ${d.launcher?'โปรแกรมจะรีสตาร์ตตัวเอง ใช้เวลาประมาณครึ่งนาที':'ต้องปิดแล้วเปิดโปรแกรมใหม่เองหลังอัปเดต (เปิดด้วย start.cmd จะรีสตาร์ตให้อัตโนมัติ)'}</p><div class=row style="margin-top:10px"><button class=btn onclick="updApply(this)">อัปเดตเดี๋ยวนี้</button></div>`:'<p class=msgok>✓ เป็นเวอร์ชันล่าสุดแล้ว</p><div class=row style="margin-top:10px"><button class="btn sec" onclick="updStatus()">ตรวจอีกครั้ง</button></div>')}
 async function updApply(b){b.disabled=true;b.textContent='กำลังอัปเดต…';
  try{const r=await post('update',{},'กำลังอัปเดตโปรแกรม…');if(!r.restarting){$('#updbox').innerHTML='<p class=msgok>✓ อัปเดตแล้ว ปิดแล้วเปิดโปรแกรมใหม่เพื่อใช้เวอร์ชันใหม่</p>';return}
-  $('#updbox').innerHTML='<p class=msgok>✓ อัปเดตแล้ว กำลังรีสตาร์ต…</p>';await nap(3000);for(let i=0;i<60;i++){try{const x=await fetch('/api/config',{credentials:'same-origin'});if(x.status===200||x.status===401){location.reload();return}}catch(e){}await nap(2000)}
-  $('#updbox').innerHTML='<p class=msgbad>รอนานเกินไป ลองรีเฟรชหน้านี้ หรือเปิด start.cmd ใหม่</p>'}
+  await waitRestart('#updbox','อัปเดตแล้ว')}
  catch(e){b.disabled=false;b.textContent='อัปเดตเดี๋ยวนี้';$('#updbox').insertAdjacentHTML('beforeend','<p class=msgbad>อัปเดตไม่สำเร็จ: '+esc(String(LASTERR||'').replace(/^update failed: /,''))+'</p>')}}
 const LOCALH=['127.0.0.1','localhost'],okJob=u=>{try{const x=new URL(u);return LOCALH.includes(x.hostname)&&/\/(api\/chat|images\/generations)$/.test(x.pathname)}catch(e){return false}};
 let BR=0;const nap=ms=>new Promise(r=>setTimeout(r,ms));

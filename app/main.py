@@ -13,7 +13,7 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from PIL import Image
 from pydantic import BaseModel, Field
 
-from . import backup, db, facebook, update, gemma, imagegen, relay, settings as cfg
+from . import backup, db, facebook, storage, update, gemma, imagegen, relay, settings as cfg
 from .setup import bootstrap, create_user
 
 @asynccontextmanager
@@ -646,6 +646,23 @@ def facebook_exchange(b: FBExchange, a=Depends(admin)):
     cfg.set_facebook(c, r["page_id"], r.pop("token"))
     db.audit(c, a["id"], "fb_exchange", r["page_id"]); c.commit()
     return r
+
+@app.get("/api/storage")
+def storage_info(a=Depends(admin)):
+    return storage.info()
+
+class MoveTo(BaseModel):
+    path: str
+
+@app.post("/api/storage/move")
+def storage_move(b: MoveTo, a=Depends(admin)):
+    try:
+        new = storage.move(b.path)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    db.audit(db.conn(), a["id"], "move-data", new)
+    threading.Timer(1.5, lambda: (backup.push(), os._exit(update.RESTART))).start()
+    return {"path": new}
 
 @app.get("/api/update")
 def update_status(a=Depends(admin)):
