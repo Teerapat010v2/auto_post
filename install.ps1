@@ -43,6 +43,7 @@ if (Test-Path "$app\.git") {
 
 $desk = if ($env:AIC_LNKDIR) { $env:AIC_LNKDIR } else { [Environment]::GetFolderPath('Desktop') }
 New-Link $desk 'AI Content'
+New-Link $(if ($env:AIC_LNKDIR) { $env:AIC_LNKDIR } else { [Environment]::GetFolderPath('Programs') }) 'AI Content'      # Start menu: search "AI Content"
 $auto = $env:AIC_AUTOSTART
 if (-not $auto) { $auto = Read-Host 'ให้เปิดโปรแกรมอัตโนมัติเมื่อเปิดเครื่องไหม (ตั้งเวลาโพสต์ต้องเปิดโปรแกรมค้างไว้) [y/N]' }
 if ($auto -match '^(y|1)') { New-Link $(if ($env:AIC_LNKDIR) { $env:AIC_LNKDIR } else { [Environment]::GetFolderPath('Startup') }) 'AI Content (auto)' }

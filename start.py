@@ -1,6 +1,6 @@
 """One-click start: double-click start.cmd. First run installs, asks for the admin password once, then opens the site.
 Needs Python 3 and Ollama already installed on this PC."""
-import getpass, os, secrets, shutil, socket, subprocess, sys, venv, webbrowser
+import getpass, os, secrets, shutil, socket, subprocess, sys, urllib.error, urllib.request, venv, webbrowser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -31,6 +31,19 @@ def free_port(p):
     return p
 
 BASE = int(os.environ.get("PORT") or 8123)
+
+def running(p):
+    """True when this program is already serving on port p (200 = local auto sign-in, 401 = sign-in required)."""
+    try:
+        return b'"styles"' in urllib.request.urlopen(f"http://127.0.0.1:{p}/api/config", timeout=2).read()
+    except urllib.error.HTTPError as e:
+        return e.code == 401
+    except Exception:
+        return False
+
+if not os.environ.get("AIC_RESTART") and running(BASE):       # the icon was clicked while it is already open: just show it
+    webbrowser.open(f"http://127.0.0.1:{BASE}")
+    sys.exit(0)
 PORT = free_port(BASE)
 if PORT != BASE:
     print(f"พอร์ต {BASE} ถูกใช้อยู่ ใช้พอร์ต {PORT} แทน")

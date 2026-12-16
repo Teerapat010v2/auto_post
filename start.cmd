@@ -5,4 +5,4 @@ where py >nul 2>nul && set PYX=py
 :again
 %PYX% start.py
 if errorlevel 75 (set AIC_RESTART=1& goto again)
-pause
+if errorlevel 1 pause
