@@ -19,7 +19,7 @@ function New-Link($dir, $name) {
 Write-Host '== ติดตั้ง AI Content ==' -ForegroundColor Cyan
 $py = Get-Command py -ErrorAction SilentlyContinue
 if (-not $py) { $py = Get-Command python -ErrorAction SilentlyContinue }
-$ok = if ($py) { & $py.Source -c "import sys;print(int(sys.version_info>=(3,10)))" 2>$null }
+$ok = if ($py) { @(& $py.Source -c "import sys;print(int(sys.version_info>=(3,10)))" 2>$null)[-1] }      # last line: a launcher may print a first-run notice before it
 if ($ok -ne '1') { Stop-Here 'ไม่พบ Python 3.10 ขึ้นไป ติดตั้งจาก https://www.python.org/downloads/ (ติ๊ก Add python.exe to PATH) แล้วดับเบิลคลิก install.cmd ใหม่' }
 
 $git = Find-Git
