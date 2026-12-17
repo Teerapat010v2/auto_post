@@ -3,14 +3,26 @@ import httpx
 
 GRAPH = os.environ.get("FB_GRAPH_URL", "https://graph.facebook.com/v21.0")   # env override: tests / proxies; shortcut: pinned version; check Meta docs for current version/permissions before going live
 
-def creds():
-    """Page id + token from Settings > Facebook, falling back to the FB_PAGE_ID / FB_PAGE_TOKEN env vars."""
+def pages():
+    """Linked Pages with tokens (Settings > Facebook); the FB_PAGE_ID / FB_PAGE_TOKEN env pair counts as one when none are saved."""
     from . import db, settings as cfg
-    f = cfg.load(db.conn(), with_key=True)["facebook"]
-    page, token = f["page_id"] or os.environ.get("FB_PAGE_ID", ""), f["key"] or os.environ.get("FB_PAGE_TOKEN", "")
-    if not (page and token):
-        raise RuntimeError("Facebook Page not linked (Settings > Facebook)")
-    return page, token
+    ps = [x for x in cfg.load(db.conn(), with_key=True)["facebook"] if x["page_id"] and x["key"]]
+    if not ps and os.environ.get("FB_PAGE_ID") and os.environ.get("FB_PAGE_TOKEN"):
+        ps = [{"page_id": os.environ["FB_PAGE_ID"], "key": os.environ["FB_PAGE_TOKEN"], "name": ""}]
+    return ps
+
+def pick(page_id=""):
+    """(page id, token) for the Page a post chose. With one Page linked no choice is needed; with several, guessing would post to the wrong Page."""
+    ps = pages()
+    if page_id:
+        x = next((x for x in ps if x["page_id"] == page_id), None)
+        if not x:
+            raise RuntimeError("เพจที่เลือกไว้ไม่ได้เชื่อมต่ออยู่แล้ว ไปเลือกเพจใหม่ที่ขั้นตอน 4")
+    elif len(ps) == 1:
+        x = ps[0]
+    else:
+        raise RuntimeError("Facebook Page not linked (Settings > Facebook)" if not ps else "มีหลายเพจ เลือกเพจที่จะโพสต์ก่อน (ขั้นตอน 4)")
+    return x["page_id"], x["key"]
 
 def _err(r, *secrets):
     try:
@@ -68,8 +80,8 @@ def exchange(app_id, app_secret, user_token, page_id):
         pass
     return out
 
-def publish_photo(image_path, caption):
-    page, token = creds()
+def publish_photo(image_path, caption, page_id=""):
+    page, token = pick(page_id)
     with open(image_path, "rb") as f:
         r = httpx.post(f"{GRAPH}/{page}/photos", timeout=120,
                        data={"message": caption, "access_token": token}, files={"source": f})

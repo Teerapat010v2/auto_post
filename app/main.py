@@ -424,22 +424,46 @@ def claim_and_publish(c, p, actor_id):
     if not cur.rowcount:
         return None, "not approved"
     try:
-        fid = facebook.publish_photo(db.local(p["image_path"]), f"{p['caption']}\n\n{p['hashtags']}")
+        page = facebook.pick(p["page_id"])[0] if facebook.pages() else p["page_id"]       # not linked: publish_photo gives the error
+        fid = facebook.publish_photo(db.local(p["image_path"]), f"{p['caption']}\n\n{p['hashtags']}", page)
     except Exception as e:
         # no auto-retry: Facebook may have posted despite the error; an admin must check the Page first
         c.execute("UPDATE posts SET status='FAILED', error=?, scheduled_at=NULL WHERE id=?", (str(e)[:500], p["id"]))
         db.audit(c, actor_id, "publish_fail", f"{p['campaign_id']}/{p['n']}")
         c.commit()
         return None, "publish failed"
-    c.execute("UPDATE posts SET status='PUBLISHED', fb_post_id=?, scheduled_at=NULL WHERE id=?", (fid, p["id"]))
+    c.execute("UPDATE posts SET status='PUBLISHED', fb_post_id=?, page_id=?, scheduled_at=NULL WHERE id=?", (fid, page, p["id"]))
     db.audit(c, actor_id, "publish", f"{p['campaign_id']}/{p['n']} {fid}")
     c.commit()
     return fid, None
+
+def need_page(p):
+    if not p["page_id"] and len(facebook.pages()) > 1:
+        raise HTTPException(409, "มีหลายเพจ เลือกเพจที่จะโพสต์ก่อน")
+
+class PageChoice(BaseModel):
+    page_id: str = Field("", max_length=64, pattern=r"^\d*$")
+
+@app.put("/api/campaigns/{cid}/posts/{n}/page")
+def choose_page(cid: str, n: int, b: PageChoice, u=Depends(admin)):
+    """Which linked Page this post goes to. Not post content, so approval stays; it cannot change once publishing starts."""
+    c = db.conn()
+    _, p = get_post(c, cid, n, u)
+    if p["status"] in LOCKED:
+        raise HTTPException(409, "post already publishing/published")
+    if b.page_id and b.page_id not in [x["page_id"] for x in facebook.pages()]:
+        raise HTTPException(400, "เพจนี้ไม่ได้เชื่อมต่อไว้ใน ตั้งค่า > Facebook")
+    c.execute("UPDATE posts SET page_id=? WHERE id=?", (b.page_id, p["id"]))
+    db.audit(c, u["id"], "page", f"{cid}/{n} {b.page_id}")
+    c.commit()
+    return {}
 
 @app.post("/api/campaigns/{cid}/posts/{n}/publish")
 def publish(cid: str, n: int, u=Depends(admin)):
     c = db.conn()
     _, p = get_post(c, cid, n, u)
+    if p["status"] == "APPROVED":
+        need_page(p)
     fid, err = claim_and_publish(c, p, u["id"])
     if err == "not approved":
         raise HTTPException(409, "not approved")
@@ -459,6 +483,7 @@ def schedule(cid: str, n: int, b: Sched, u=Depends(me)):
         raise HTTPException(409, "post already publishing/published")
     when = None
     if b.at:
+        need_page(p)
         try:
             t = datetime.fromisoformat(b.at.replace("Z", "+00:00"))
             if t.tzinfo is None:
@@ -638,12 +663,11 @@ class FBExchange(BaseModel):
 def facebook_exchange(b: FBExchange, a=Depends(admin)):
     """Turns a short-lived token into the Page's non-expiring token and saves it. Nothing secret is returned or stored except that Page token."""
     try:
-        r = facebook.exchange(b.app_id.strip(), b.app_secret.strip(), b.user_token.strip(), b.page_id.strip()
-                              or cfg.load(db.conn())["facebook"]["page_id"] or os.environ.get("FB_PAGE_ID", ""))
+        r = facebook.exchange(b.app_id.strip(), b.app_secret.strip(), b.user_token.strip(), b.page_id.strip())
     except Exception as e:
         raise HTTPException(502, f"Facebook failed: {e}")
     c = db.conn()
-    cfg.set_facebook(c, r["page_id"], r.pop("token"))
+    cfg.set_facebook(c, r["page_id"], r.pop("token"), r["name"])
     db.audit(c, a["id"], "fb_exchange", r["page_id"]); c.commit()
     return r
 
@@ -683,12 +707,11 @@ def update_apply(a=Depends(admin)):
 @app.post("/api/facebook/check")
 def facebook_check(b: FBCheck, a=Depends(admin)):
     try:
-        if b.page_id.strip() and b.token.strip():
-            page, token = b.page_id.strip(), b.token.strip()
-        else:
-            saved = cfg.load(db.conn(), with_key=True)["facebook"]
-            page = b.page_id.strip() or saved["page_id"] or os.environ.get("FB_PAGE_ID", "")
-            token = b.token.strip() or saved["key"] or os.environ.get("FB_PAGE_TOKEN", "")
+        page, token = b.page_id.strip(), b.token.strip()
+        if not (page and token):                    # blank = the saved Page / token (the only one, when no id is typed)
+            saved = facebook.pages()
+            mine = next((x for x in saved if x["page_id"] == page), None) if page else saved[0] if len(saved) == 1 else None
+            page, token = page or (mine or {}).get("page_id", ""), token or (mine or {}).get("key", "")
         if not (page and token):
             raise RuntimeError("enter the Page ID and token first")
         return {"name": facebook.check(page, token)}
@@ -712,7 +735,7 @@ def config(request: Request, u=Depends(me)):
     return {"auto": getattr(request.state, "auto", False), "role": u["role"], "username": u["username"], "styles": [{"id": x["id"], "name": x["name"]} for x in conf["styles"]],
             "image_ready": {k: bool(conf[n]["base_url"] and conf[n]["model"]) for k, n in (("api", "image"), ("local", "image_local"))},
             "image_model": {"api": conf["image"]["model"], "local": conf["image_local"]["model"]},
-            "assets": asset_list(db.conn()), "backup": {"on": backup.enabled(), "last": backup.state["last"], "error": backup.state["error"]}, "poster": conf["poster"]["on"], "poster_cfg": {k: conf["poster"][k] for k in ("brand", "colors", "footer")}, "relay": relay.connected(), "fb": bool((conf["facebook"]["page_id"] and conf["facebook"]["key_set"]) or (os.environ.get("FB_PAGE_ID") and os.environ.get("FB_PAGE_TOKEN")))}
+            "assets": asset_list(db.conn()), "backup": {"on": backup.enabled(), "last": backup.state["last"], "error": backup.state["error"]}, "poster": conf["poster"]["on"], "poster_cfg": {k: conf["poster"][k] for k in ("brand", "colors", "footer")}, "relay": relay.connected(), "pages": [{"id": x["page_id"], "name": x["name"] or x["page_id"]} for x in conf["facebook"] if x["page_id"] and x["key_set"]] or ([{"id": os.environ["FB_PAGE_ID"], "name": os.environ["FB_PAGE_ID"]}] if os.environ.get("FB_PAGE_ID") and os.environ.get("FB_PAGE_TOKEN") else [])}
 
 @app.get("/api/settings")
 def get_settings(a=Depends(admin)):

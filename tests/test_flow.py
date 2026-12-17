@@ -14,7 +14,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(gemma, "generate_posts", lambda t, o, a, n, *x: [
         dict(topic="t", image_prompt="p", caption="cap", hashtags="#a") for _ in range(n)])
     calls = []
-    monkeypatch.setattr(facebook, "publish_photo", lambda path, cap: calls.append(path) or "FB1")
+    monkeypatch.setattr(facebook, "publish_photo", lambda path, cap, page_id="": calls.append(path) or "FB1")
     return main.app, calls
 
 def client(app, user, pw):
@@ -189,7 +189,7 @@ def test_facebook_link_from_settings(env, monkeypatch):
     assert a.put("/api/settings", json={"facebook": {"page_id": "12345", "key": "TOK-SECRET"}}).status_code == 200
     s = a.get("/api/settings").text
     assert "TOK-SECRET" not in s and '"key_set":true' in s.replace(" ", "")       # token never returns to the browser
-    assert "TOK-SECRET" not in u.get("/api/config").text and u.get("/api/config").json()["fb"] is True
+    assert "TOK-SECRET" not in u.get("/api/config").text and len(u.get("/api/config").json()["pages"]) == 1
     assert a.put("/api/settings", json={"facebook": {"page_id": "12345", "key": ""}}).status_code == 200   # blank keeps token
     assert a.put("/api/settings", json={"facebook": {"page_id": "abc", "key": ""}}).status_code == 422     # ids are digits
     seen = {}
@@ -208,7 +208,7 @@ def test_facebook_link_from_settings(env, monkeypatch):
     r = a.post("/api/facebook/check", json={"page_id": "12345", "token": "USER-TOK"})    # right Page id, wrong kind of token
     assert r.status_code == 502 and "Somchai" in r.text and "Tea Shop (12345)" in r.text and "Page access token" in r.text
     assert u.post("/api/facebook/check", json={}).status_code == 403
-    assert facebook.creds() == ("12345", "TOK-SECRET")
+    assert facebook.pick() == ("12345", "TOK-SECRET")
 
 
 def test_edit_and_delete_campaign(env):
@@ -274,7 +274,7 @@ def test_publish_photo_surfaces_meta_error(tmp_path, monkeypatch):
         status_code = 400
         def json(self): return {"error": {"message": "Error validating access token: Session has expired TOK123"}}
     monkeypatch.setattr(httpx, "post", lambda *a, **k: R())
-    monkeypatch.setattr(facebook, "creds", lambda: ("1", "TOK123"))
+    monkeypatch.setattr(facebook, "pick", lambda page_id="": ("1", "TOK123"))
     img = tmp_path / "i.png"; img.write_bytes(png())
     with pytest.raises(RuntimeError) as e:
         facebook.publish_photo(str(img), "cap")
@@ -285,7 +285,7 @@ def test_settings_validation_is_specific_and_facebook_ids_are_trimmed(env):
     app, _ = env
     a = client(app, "boss", "bosspassword1")
     assert a.put("/api/settings", json={"facebook": {"page_id": " 12345\n", "key": " TOK \n"}}).status_code == 200
-    assert a.get("/api/settings").json()["facebook"]["page_id"] == "12345"                 # pasted whitespace no longer rejects the form
+    assert a.get("/api/settings").json()["facebook"][0]["page_id"] == "12345"                 # pasted whitespace no longer rejects the form
     r = a.put("/api/settings", json={"knowledge": [{"id": "k1", "title": "t", "body": "x" * 12001}]})
     d = r.json()["detail"][0]
     assert r.status_code == 422 and d["loc"][-3:] == ["knowledge", 0, "body"] and d["ctx"]["max_length"] == 12000   # what errText() turns into "Prompt ชุดที่ 1 > ข้อความ prompt ยาวเกิน 12000"
@@ -500,7 +500,7 @@ def test_facebook_exchange_saves_a_page_token_that_never_expires(env, monkeypatc
     r = a.post("/api/facebook/exchange", json=body)
     assert r.status_code == 200 and r.json() == {"page_id": "222", "name": "Guru", "never_expires": True, "valid": True, "scopes": ["pages_manage_posts"]}
     assert "PAGE-FOREVER" not in r.text and "SECRET99" not in a.get("/api/settings").text            # the token never goes back to the browser
-    assert facebook.creds() == ("222", "PAGE-FOREVER")                                                # but it is what posting uses
+    assert facebook.pick() == ("222", "PAGE-FOREVER")                                                # but it is what posting uses
     bad = a.post("/api/facebook/exchange", json={**body, "page_id": "999"})
     assert bad.status_code == 502 and "Other (111), Guru (222)" in bad.json()["detail"] and "SECRET99" not in bad.text
 
@@ -607,3 +607,44 @@ def test_move_data_folder_copies_everything_and_points_the_next_start(env, tmp_p
         assert a.post("/api/storage/move", json={"path": bad}).status_code == 400, bad
     monkeypatch.setenv("AIC_DATA_PINNED", "1")
     assert not a.get("/api/storage").json()["can_move"] and a.post("/api/storage/move", json={"path": str(tmp_path.parent / "zz")}).status_code == 400
+
+
+def test_several_facebook_pages_each_post_picks_one(env, monkeypatch):
+    from app import db, facebook
+    app, _ = env
+    a, u = client(app, "boss", "bosspassword1"), client(app, "staff", "staffpassword1")
+    sent = []
+    monkeypatch.setattr(facebook, "publish_photo", lambda path, cap, page_id="": sent.append(page_id) or "FB" + page_id)
+    two = [{"page_id": "111", "name": "สาขา 1", "key": "T1"}, {"page_id": "222", "name": "สาขา 2", "key": "T2"}]
+    assert a.put("/api/settings", json={"facebook": two}).status_code == 200
+    assert a.put("/api/settings", json={"facebook": [{**two[0], "key": ""}, {**two[1], "key": ""}]}).status_code == 200   # blank keeps each token by page id
+    assert [x["name"] for x in u.get("/api/config").json()["pages"]] == ["สาขา 1", "สาขา 2"] and "T1" not in u.get("/api/config").text
+    assert facebook.pick("222") == ("222", "T2")
+    with pytest.raises(RuntimeError):
+        facebook.pick()                                    # two Pages and no choice: never guess
+    cid = u.post("/api/campaigns", json={"title": "T", "posts": 2}).json()["id"]
+    for n in (1, 2):
+        base = f"/api/campaigns/{cid}/posts/{n}"
+        assert u.post(base + "/image", files={"file": ("x.png", png())}).status_code == 200
+        assert u.post(base + "/submit").status_code == 200 and a.post(base + "/approve").status_code == 200
+    b1, b2 = f"/api/campaigns/{cid}/posts/1", f"/api/campaigns/{cid}/posts/2"
+    assert a.post(b1 + "/publish").status_code == 409 and sent == []                                   # no Page chosen yet
+    assert a.post(b1 + "/schedule", json={"at": "2099-01-01T00:00:00+00:00"}).status_code == 409
+    assert u.put(b1 + "/page", json={"page_id": "222"}).status_code == 403                             # only admins choose
+    assert a.put(b1 + "/page", json={"page_id": "999"}).status_code == 400                             # not a linked Page
+    assert a.put(b1 + "/page", json={"page_id": "222"}).status_code == 200 and a.put(b2 + "/page", json={"page_id": "111"}).status_code == 200
+    assert a.get(f"/api/campaigns/{cid}").json()["posts"][0]["page_id"] == "222"
+    assert a.post(b1 + "/publish").status_code == 200 and a.post(b2 + "/publish").status_code == 200
+    assert sent == ["222", "111"]
+    posts = a.get(f"/api/campaigns/{cid}").json()["posts"]
+    assert [x["page_id"] for x in posts] == ["222", "111"] and a.put(b1 + "/page", json={"page_id": "111"}).status_code == 409   # locked once posted
+
+
+def test_old_single_page_settings_still_load(env):
+    from app import db
+    app, _ = env
+    a = client(app, "boss", "bosspassword1")
+    c = db.conn(); c.execute("INSERT INTO settings(key,value) VALUES('all', ?)", ('{"facebook": {"page_id": "5", "key": "OLD"}}',)); c.commit()
+    f = a.get("/api/settings").json()["facebook"]
+    assert len(f) == 1 and f[0]["page_id"] == "5" and f[0]["key_set"] is True and f[0]["key"] is None
+    assert a.get("/api/config").json()["pages"] == [{"id": "5", "name": "5"}]

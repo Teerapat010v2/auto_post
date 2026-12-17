@@ -53,7 +53,7 @@ def conn():
         if col not in hc:
             c.execute(f"ALTER TABLE campaigns ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
     have = [r[1] for r in c.execute("PRAGMA table_info(posts)")]
-    for col in ("headline", "subline", "points", "offer"):        # text printed on a poster-style image
+    for col in ("headline", "subline", "points", "offer", "page_id"):        # poster text; page_id = Facebook Page chosen for this post
         if col not in have:
             c.execute(f"ALTER TABLE posts ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
     _ready.add(str(DATA))

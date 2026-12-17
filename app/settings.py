@@ -1,6 +1,6 @@
 """Everything the admin can tune lives here: AI models, image API, styles, knowledge, .md template."""
 import json, os
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 class Style(BaseModel):
     id: str = Field(max_length=40)
@@ -30,7 +30,8 @@ class ImageAI(BaseModel):
 class FB(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)    # pasted ids/tokens often carry a trailing space or newline
     page_id: str = Field("", max_length=64, pattern=r"^\d*$")
-    key: str | None = None      # Page access token; same keep-if-blank rule as the image keys
+    name: str = Field("", max_length=120)      # label in the page picker
+    key: str | None = None      # Page access token; same keep-if-blank rule as the image keys (matched by page_id)
 
 class Poster(BaseModel):
     on: bool = False
@@ -45,7 +46,12 @@ class Settings(BaseModel):
     image_local: ImageAI = ImageAI()      # image server on this network (same wire format)
     styles: list[Style] = Field(default_factory=list, max_length=50)
     knowledge: list[Knowledge] = Field(default_factory=list, max_length=100)
-    facebook: FB = FB()
+    facebook: list[FB] = Field(default_factory=list, max_length=20)      # every linked Page; each post picks one
+
+    @field_validator("facebook", mode="before")
+    @classmethod
+    def _one_page_used_to_be_an_object(cls, v):
+        return ([v] if v.get("page_id") else []) if isinstance(v, dict) else v
     poster: Poster = Poster()
     md_template: str = Field("", max_length=8000)
 
@@ -109,7 +115,7 @@ images/{post_id}.png
 {status}
 """
 
-IMG = ("image", "image_local", "facebook")   # groups holding a secret `key`
+IMG = ("image", "image_local")   # groups holding a secret `key`; the Facebook Pages are a list with the same rule
 
 def load(c, with_key=False) -> dict:
     row = c.execute("SELECT value FROM settings WHERE key='all'").fetchone()
@@ -123,6 +129,9 @@ def load(c, with_key=False) -> dict:
         for k in IMG:
             s[k]["key_set"] = bool(s[k]["key"])
             s[k]["key"] = None   # secrets never go to the browser
+        for x in s["facebook"]:
+            x["key_set"] = bool(x["key"])
+            x["key"] = None
     return s
 
 def save(c, new: Settings):
@@ -130,13 +139,22 @@ def save(c, new: Settings):
     d = new.model_dump()
     for k in IMG:
         d[k]["key"] = getattr(new, k).key or old[k]["key"]
+    keys = {x["page_id"]: x["key"] for x in old["facebook"]}
+    d["facebook"] = [{**x, "key": x["key"] or keys.get(x["page_id"])} for x in {x["page_id"]: x for x in d["facebook"] if x["page_id"]}.values()]   # blank rows and repeated ids dropped
     c.execute("INSERT INTO settings(key,value) VALUES('all',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
               (json.dumps(d, ensure_ascii=False),))
 
-def set_facebook(c, page_id, token):
+def set_facebook(c, page_id, token, name=""):
+    """Add the Page, or replace its token/name when it is already linked."""
     row = c.execute("SELECT value FROM settings WHERE key='all'").fetchone()
     d = json.loads(row["value"]) if row else {}
-    d.setdefault("facebook", {}).update(page_id=page_id, key=token)
+    pages = Settings(facebook=d.get("facebook", [])).model_dump()["facebook"]
+    mine = next((x for x in pages if x["page_id"] == page_id), None)
+    if mine:
+        mine.update(key=token, name=name or mine["name"])
+    else:
+        pages.append({"page_id": page_id, "name": name, "key": token})
+    d["facebook"] = pages
     c.execute("INSERT INTO settings(key,value) VALUES('all',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps(d, ensure_ascii=False),))
 
 class _Safe(dict):
