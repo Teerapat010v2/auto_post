@@ -5,8 +5,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 class Style(BaseModel):
     id: str = Field(max_length=40)
     name: str = Field(max_length=80)
-    suffix: str = Field("", max_length=1000)     # appended to every image prompt
-    negative: str = Field("", max_length=500)
+    suffix: str = Field("", max_length=4000)     # appended to every image prompt
+    negative: str = Field("", max_length=1000)
     size: str = Field("1024x1024", pattern=r"^\d{3,4}x\d{3,4}$")
 
 class Knowledge(BaseModel):
