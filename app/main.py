@@ -198,11 +198,29 @@ def full_prompt(p, st, poster=None, extra=""):
     out.append("Print no other text, numbers, logos or watermarks. Check the spelling of every Thai word and every digit.")
     return "\n".join(out)
 
-@app.post("/api/campaigns")
-def new_campaign(b: NewCampaign, u=Depends(me)):
-    return {"id": make_campaign(db.conn(), u, b)}
+CANCELLED = {}      # job id -> time. shortcut: the AI call itself cannot be stopped (it keeps running on the AI machine); its answer is just thrown away
 
-def make_campaign(c, u, b: NewCampaign) -> str:
+def cancelled(request: Request) -> bool:
+    now = time.time()
+    for k in [k for k, t in CANCELLED.items() if now - t > 3600]:
+        CANCELLED.pop(k, None)
+    jid = request.headers.get("x-job", "")
+    return bool(jid) and CANCELLED.pop(jid, None) is not None
+
+def stop_if_cancelled(request: Request):
+    if cancelled(request):
+        raise HTTPException(499, "cancelled")
+
+@app.post("/api/cancel/{jid}")
+def cancel_job(jid: str, u=Depends(me)):
+    CANCELLED[jid[:64]] = time.time()
+    return {}
+
+@app.post("/api/campaigns")
+def new_campaign(b: NewCampaign, request: Request, u=Depends(me)):
+    return {"id": make_campaign(db.conn(), u, b, lambda: stop_if_cancelled(request))}
+
+def make_campaign(c, u, b: NewCampaign, check=lambda: None) -> str:
     """Shared by the form and the auto-schedule. A blank title means: the AI names it."""
     if not 1 <= b.posts <= 31:
         raise HTTPException(400, "posts must be 1-31")
@@ -221,6 +239,7 @@ def make_campaign(c, u, b: NewCampaign) -> str:
                                      f"{st['name']}: {st['suffix']}" if st else "", conf["poster"]["on"])
     except Exception as e:
         raise HTTPException(502, f"AI failed: {e}")
+    check()
     year = time.strftime("%Y")
     for _ in range(20):      # two campaigns finishing at once (a scheduled one and a manual one) read the same max: the loser takes the next number instead of losing minutes of AI work
         n = max([int(r[0][-4:]) for r in c.execute("SELECT id FROM campaigns WHERE id LIKE ?", (f"CAM-{year}-%",))] + [0]) + 1   # not COUNT: deleting a campaign must not recycle a live id
@@ -374,7 +393,7 @@ async def upload_image(cid: str, n: int, file: UploadFile = File(...), u=Depends
     return {}
 
 @app.post("/api/campaigns/{cid}/posts/{n}/generate-image")
-def generate_image(cid: str, n: int, source: str = "api", u=Depends(me)):
+def generate_image(cid: str, n: int, request: Request, source: str = "api", u=Depends(me)):
     if source not in ("api", "local"):
         raise HTTPException(400, "source must be api or local")
     c = db.conn()
@@ -386,6 +405,7 @@ def generate_image(cid: str, n: int, source: str = "api", u=Depends(me)):
         data = imagegen.generate(ic, full_prompt(p, st, conf["poster"], extra_of(c, camp)), st["size"] if st else ic["size"])
     except Exception as e:
         raise HTTPException(502, f"image AI failed: {e}")
+    stop_if_cancelled(request)
     store_image(c, cid, n, p, data, u)
     return {}
 
@@ -614,7 +634,7 @@ class Rewrite(BaseModel):
     hint: str = ""
 
 @app.post("/api/campaigns/{cid}/posts/{n}/rewrite")
-def rewrite(cid: str, n: int, b: Rewrite, u=Depends(me)):
+def rewrite(cid: str, n: int, b: Rewrite, request: Request, u=Depends(me)):
     c = db.conn()
     camp, p = get_post(c, cid, n, u)
     conf = cfg.load(c)
@@ -627,6 +647,7 @@ def rewrite(cid: str, n: int, b: Rewrite, u=Depends(me)):
                                    conf["text"], know, f"{st['name']}: {st['suffix']}" if st else "")[0]
     except Exception as e:
         raise HTTPException(502, f"AI failed: {e}")
+    stop_if_cancelled(request)
     reset(c, p, caption=new["caption"], hashtags=new["hashtags"])
     db.audit(c, u["id"], "rewrite", f"{cid}/{n}")
     c.commit()
@@ -882,12 +903,13 @@ def example_image(eid: int, a=Depends(admin)):
     return FileResponse(db.local(ex_row(db.conn(), eid)["path"]))
 
 @app.post("/api/examples/{eid}/analyze")
-def analyze_example(eid: int, a=Depends(admin)):
+def analyze_example(eid: int, request: Request, a=Depends(admin)):
     c = db.conn(); r = ex_row(c, eid)
     try:
         text = gemma.describe_image(cfg.load(c)["text"], db.local(r["path"]).read_bytes())
     except Exception as e:
         raise HTTPException(502, f"vision AI failed: {e}")
+    stop_if_cancelled(request)
     c.execute("UPDATE examples SET description=? WHERE id=?", (text, eid)); c.commit()
     return {"description": text}
 

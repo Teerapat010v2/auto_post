@@ -138,13 +138,14 @@ input[type=checkbox]:checked{background-color:var(--pri);background-image:url("d
 @keyframes barrun{from{transform:translateX(-100%)}to{transform:translateX(265%)}}
 #job{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);z-index:65;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px var(--shade);padding:12px 16px 14px;width:min(360px,92vw);display:none}
 #job.on{display:block;animation:toastin .2s ease-out}#job .jl{display:flex;justify-content:space-between;gap:16px;font-size:14px}
+#jobx{display:none;margin-top:10px}#job.cx #jobx{display:inline-flex}
 #job .jb{position:relative;height:6px;margin-top:9px;border-radius:3px;background:var(--soft);overflow:hidden}
 #app.loading{opacity:.5;pointer-events:none;transition:opacity .15s}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media(max-width:900px){.btn{min-height:44px}.btn.sm{min-height:40px}}
 </style><script>try{document.documentElement.dataset.theme=localStorage.theme||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch(e){}</script></head><body>
 <header id="bar"></header><main id="app"></main>
-<div id="ov"><div id="pn" role="dialog" aria-modal="true"></div></div><div id="toast" role="status"></div><div id="prog"></div><div id="job" role="status"><div class="jl"><span id="jobt"></span><span id="jobs" class="mut"></span></div><div class="jb"></div></div>
+<div id="ov"><div id="pn" role="dialog" aria-modal="true"></div></div><div id="toast" role="status"></div><div id="prog"></div><div id="job" role="status"><div class="jl"><span id="jobt"></span><span id="jobs" class="mut"></span></div><div class="jb"></div><button class="btn sec" id="jobx" onclick="cancelJobs()">ยกเลิก</button></div>
 <script>
 const $=s=>document.querySelector(s), app=$('#app'), bar=$('#bar');
 // what the user last chose (tab, settings page, image source, theme) is kept in this browser and restored on the next visit
@@ -158,7 +159,7 @@ const ST={WAITING_FOR_IMAGE:'ยังไม่มีภาพ',IMAGE_UPLOADED:'
 const ORDER=['WAITING_FOR_IMAGE','IMAGE_UPLOADED','REJECTED','FAILED','PENDING_APPROVAL','APPROVED','PUBLISHING','PUBLISHED'];
 const st=s=>`<span class="st d-${s}">${ST[s]||s}</span>`;
 let CF=null,S=null,tab=lsg('tab',['camp','ex','set'],'camp'),sub=lsg('sub',['text','image','styles','poster','assets','know','fb','md','users','data','update'],'text'),C=null,openN=0,t0;
-const ERRTH={'bad credentials':'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง','locked, try later':'ล็อกอินผิดหลายครั้ง ลองใหม่ภายหลัง','password too short':'รหัสผ่านต้องยาวอย่างน้อย 10 ตัวอักษร','not an image':'ไฟล์นี้ไม่ใช่ภาพ','PNG/JPG/WEBP only':'รองรับเฉพาะ PNG, JPG, WEBP','image too large':'ไฟล์ภาพใหญ่เกินไป','needs image and caption first':'ต้องมีภาพและข้อความก่อนส่งอนุมัติ','not pending approval':'โพสต์นี้ไม่ได้อยู่ในสถานะรออนุมัติ','not approved':'โพสต์นี้ยังไม่ได้รับอนุมัติ','post already publishing/published':'โพสต์นี้กำลังโพสต์หรือโพสต์แล้ว','publish failed; check the Page before retrying':'โพสต์ไม่สำเร็จ ตรวจที่หน้าเพจก่อนลองใหม่','posts must be 1-31':'จำนวนโพสต์ต้องอยู่ระหว่าง 1–31','bad time (need ISO-8601 with timezone)':'รูปแบบเวลาไม่ถูกต้อง','time must be in the future (within 1 year)':'ต้องเลือกเวลาในอนาคต (ไม่เกิน 1 ปี)'};
+const ERRTH={'cancelled':'ยกเลิกแล้ว','bad credentials':'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง','locked, try later':'ล็อกอินผิดหลายครั้ง ลองใหม่ภายหลัง','password too short':'รหัสผ่านต้องยาวอย่างน้อย 10 ตัวอักษร','not an image':'ไฟล์นี้ไม่ใช่ภาพ','PNG/JPG/WEBP only':'รองรับเฉพาะ PNG, JPG, WEBP','image too large':'ไฟล์ภาพใหญ่เกินไป','needs image and caption first':'ต้องมีภาพและข้อความก่อนส่งอนุมัติ','not pending approval':'โพสต์นี้ไม่ได้อยู่ในสถานะรออนุมัติ','not approved':'โพสต์นี้ยังไม่ได้รับอนุมัติ','post already publishing/published':'โพสต์นี้กำลังโพสต์หรือโพสต์แล้ว','publish failed; check the Page before retrying':'โพสต์ไม่สำเร็จ ตรวจที่หน้าเพจก่อนลองใหม่','posts must be 1-31':'จำนวนโพสต์ต้องอยู่ระหว่าง 1–31','bad time (need ISO-8601 with timezone)':'รูปแบบเวลาไม่ถูกต้อง','time must be in the future (within 1 year)':'ต้องเลือกเวลาในอนาคต (ไม่เกิน 1 ปี)'};
 const ERRPRE=[['Facebook failed','เชื่อม Facebook ไม่สำเร็จ ตรวจที่ ตั้งค่า > Facebook'],['image AI failed','สร้างภาพไม่สำเร็จ ตรวจ API หรือเซิร์ฟเวอร์ภาพที่ ตั้งค่า > สร้างภาพ'],['vision AI failed','ให้ AI อ่านภาพไม่สำเร็จ ตรวจโมเดลอ่านภาพที่ ตั้งค่า > ข้อความ AI'],['AI failed','AI เขียนข้อความไม่สำเร็จ ตรวจ Ollama ที่ ตั้งค่า > ข้อความ AI']];
 function toast(m){const hit=ERRPRE.find(([k])=>String(m).startsWith(k));m=ERRTH[m]||(hit?hit[1]+(String(m).slice(hit[0].length).replace(/^:\s*/,'')?' — '+String(m).slice(hit[0].length).replace(/^:\s*/,'').slice(0,300):''):m);const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t0);t0=setTimeout(()=>t.style.display='none',m.length>70?10000:2600)}
 let PEND=0,PT=0,JN=0,JT=0,JS=0,LASTERR='';
@@ -175,13 +176,16 @@ function pend(d){PEND+=d;if(PEND>0){if(!PT)PT=setTimeout(()=>$('#prog').classLis
 function jobOn(l){JN++;$('#jobt').textContent=l;if(JN>1)return;JS=Date.now();$('#jobs').textContent='0 วินาที';$('#job').classList.add('on');JT=setInterval(()=>$('#jobs').textContent=Math.round((Date.now()-JS)/1000)+' วินาที',500)}
 function jobOff(){if(--JN>0)return;JN=0;clearInterval(JT);$('#job').classList.remove('on')}
 const busyOn=l=>{pend(1);if(l)jobOn(l)},busyOff=l=>{pend(-1);if(l)jobOff()};
-async function api(p,o={}){const {busy,...opt}=o;busyOn(busy);
+const JOBS={};
+async function cancelJobs(){for(const id of Object.keys(JOBS)){fetch('/api/cancel/'+id,{method:'POST',credentials:'same-origin'}).catch(()=>0);JOBS[id].abort()}}
+async function api(p,o={}){const {busy,cancel,...opt}=o;busyOn(busy);let jid=0;
+ if(busy&&cancel){jid=Date.now().toString(36)+Math.random().toString(36).slice(2);const ac=new AbortController();opt.signal=ac.signal;opt.headers={...opt.headers,'X-Job':jid};JOBS[jid]=ac;$('#job').classList.add('cx')}
  try{const r=await fetch('/api/'+p,{credentials:'same-origin',...opt});
   if(r.status===401){loginView();throw 0}
   if(!r.ok){const d=await r.json().catch(()=>({}));LASTERR=errText(d,r.status);toast(LASTERR);throw 0}
-  return await r.json().catch(()=>({}))}finally{busyOff(busy)}}
-const J=(m,p,b,busy)=>api(p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{}),busy});
-const post=(p,b,busy)=>J('POST',p,b,busy);
+  return await r.json().catch(()=>({}))}catch(e){if(e&&e.name==='AbortError'){toast('ยกเลิกแล้ว');throw 0}throw e}finally{if(jid){delete JOBS[jid];if(!Object.keys(JOBS).length)$('#job').classList.remove('cx')}busyOff(busy)}}
+const J=(m,p,b,busy,cancel)=>api(p,{method:m,headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{}),busy,cancel});
+const post=(p,b,busy,cancel)=>J('POST',p,b,busy,cancel);
 const pipe=c=>`<div class=pipe>${ORDER.filter(k=>c[k]).map(k=>`<i class="d-${k}" style="flex:${c[k]}" title="${ST[k]} ${c[k]}"></i>`).join('')}</div>`;
 const legend=c=>`<div class=legend>${ORDER.filter(k=>c[k]).map(k=>`<span class="st d-${k}">${ST[k]} ${c[k]}</span>`).join('')}</div>`;
 function loginView(){CF=null;bar.innerHTML='<span class=brand>AI Content</span><div class=me>'+themeBtn()+'</div>';
@@ -214,7 +218,7 @@ async function addAuto(b){const v=$('#arw').value;if(!v){toast('เลือก�
  try{await post('auto',{title:$('#t').value,objective:$('#o').value,audience:$('#a').value,posts:+$('#n').value,style_id:$('#st').value,note:$('#vn').value,assets:[...document.querySelectorAll('.asel:checked')].map(x=>+x.value),run_at:v+':00+07:00',repeat:$('#arr').value});toast('ตั้งเวลาสร้างแคมเปญแล้ว');list()}catch(e){b.disabled=false}}
 async function delAuto(id){if(confirm('ยกเลิกรายการตั้งเวลานี้?')){await api('auto/'+id,{method:'DELETE'});toast('ลบแล้ว');list()}}
 async function mk(){const b=$('#mkb');b.disabled=true;b.textContent='กำลังสร้าง…';
- try{const id=(await post('campaigns',{title:$('#t').value,objective:$('#o').value,audience:$('#a').value,posts:+$('#n').value,style_id:$('#st').value,note:$('#vn').value,assets:[...document.querySelectorAll('.asel:checked')].map(x=>+x.value)},'AI กำลังเขียนโพสต์ทั้งชุด…')).id;toast('สร้างแคมเปญแล้ว');view(id)}catch(e){b.disabled=false;b.textContent='สร้างแคมเปญด้วย AI'}}
+ try{const id=(await post('campaigns',{title:$('#t').value,objective:$('#o').value,audience:$('#a').value,posts:+$('#n').value,style_id:$('#st').value,note:$('#vn').value,assets:[...document.querySelectorAll('.asel:checked')].map(x=>+x.value)},'AI กำลังเขียนโพสต์ทั้งชุด…',1)).id;toast('สร้างแคมเปญแล้ว');view(id)}catch(e){b.disabled=false;b.textContent='สร้างแคมเปญด้วย AI'}}
 async function view(id,keep,step){if(!keep)app.classList.add('loading');const y=scrollY;C=await api('campaigns/'+id);const cnt={};C.posts.forEach(p=>cnt[p.status]=(cnt[p.status]||0)+1);
  app.innerHTML=`<button class=back onclick="list()">← แคมเปญทั้งหมด</button><h1>${esc(C.title)}</h1>
  <p class=lead>${esc(C.id)}${C.objective?' · เป้าหมาย: '+esc(C.objective):''}${C.audience?' · กลุ่มเป้าหมาย: '+esc(C.audience):''}</p>
@@ -362,9 +366,9 @@ async function copyScene(b){await flush();b.classList.add('busy');try{const t=aw
 async function copyPrompt(b){await flush();b.classList.add('busy');try{const t=await (await fetch('/api/'+pb()+'/md?only=prompt',{credentials:'same-origin'})).text();
  try{await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}toast('คัดลอก prompt ภาพแล้ว')}catch(e){toast('คัดลอกไม่ได้')}b.classList.remove('busy')}
 function copyMd(){const t=$('#mdt');t.select();(navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).catch(()=>document.execCommand('copy')).finally(()=>toast('คัดลอกข้อความแล้ว'))}
-async function rewrite(b){await flush();b.disabled=true;b.classList.add('busy');b.textContent='กำลังเขียน…';try{await post(pb()+'/rewrite',{hint:$('#hint').value},'AI กำลังเขียนข้อความใหม่…');toast('เขียนข้อความใหม่แล้ว')}catch(e){}view(C.id,openN,1)}
+async function rewrite(b){await flush();b.disabled=true;b.classList.add('busy');b.textContent='กำลังเขียน…';try{await post(pb()+'/rewrite',{hint:$('#hint').value},'AI กำลังเขียนข้อความใหม่…',1);toast('เขียนข้อความใหม่แล้ว')}catch(e){}view(C.id,openN,1)}
 async function up(f){if(!f)return;await flush();const fd=new FormData();fd.append('file',f,f.name||'pasted.png');await api(pb()+'/image',{method:'POST',body:fd,busy:'กำลังอัปโหลดภาพ…'});toast('เพิ่มภาพแล้ว');view(C.id,openN,2)}
-async function gen(b){await flush();b.disabled=true;b.classList.add('busy');b.textContent='กำลังสร้างภาพ…';try{await post(pb()+'/generate-image?source='+SRC,undefined,'กำลังสร้างภาพ…');toast('สร้างภาพแล้ว')}catch(e){}view(C.id,openN,2)}
+async function gen(b){await flush();b.disabled=true;b.classList.add('busy');b.textContent='กำลังสร้างภาพ…';try{await post(pb()+'/generate-image?source='+SRC,undefined,'กำลังสร้างภาพ…',1);toast('สร้างภาพแล้ว')}catch(e){}view(C.id,openN,2)}
 async function act(a,l){const bb=document.activeElement;if(bb&&bb.tagName==='BUTTON'){bb.classList.add('busy');bb.disabled=true}if(a==='publish'&&!confirm('โพสต์ขึ้น Facebook Page ตอนนี้?'))return;try{await post(pb()+'/'+a,undefined,a==='publish'?'กำลังโพสต์ขึ้น Facebook…':'');toast(l+'แล้ว')}catch(e){}view(C.id,openN,stepN)}
 async function setSched(){const v=$('#sat').value;if(!v){toast('เลือกวันและเวลาก่อน');return}try{await post(pb()+'/schedule',{at:v+':00+07:00'});toast('ตั้งเวลาแล้ว')}catch(e){}view(C.id,openN,4)}
 async function setPage(v){try{await api(pb()+'/page',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({page_id:v})});toast('เลือกเพจแล้ว')}catch(e){}view(C.id,openN,4)}
@@ -382,7 +386,7 @@ async function examples(){const [ex,conf]=await Promise.all([api('examples'),api
  <div class=row style="margin-top:8px"><button class="btn sm" onclick="anaEx(${e.id},this)">ให้ AI อ่านสไตล์</button><button class="btn sec sm" onclick="saveEx(${e.id})">บันทึก</button><button class="btn bad sm" onclick="delEx(${e.id})">ลบ</button></div></div>`).join('')}</div>`:'<div class=empty-state>ยังไม่มีภาพตัวอย่าง เลือกไฟล์ภาพด้านบนเพื่อเพิ่มภาพแรก</div>'}</div>`}
 async function addEx(f){if(!f)return;const fd=new FormData();fd.append('file',f);fd.append('name',$('#exn').value);fd.append('style_id',$('#exs').value);await api('examples',{method:'POST',body:fd,busy:'กำลังอัปโหลดภาพ…'});toast('เพิ่มภาพแล้ว');examples()}
 async function saveEx(id){await J('PATCH','examples/'+id,{name:$('#en'+id).value,description:$('#ed'+id).value,on:$('#eo'+id).checked});toast('บันทึกแล้ว');examples()}
-async function anaEx(id,b){b.disabled=true;b.textContent='กำลังอ่าน…';try{await post(`examples/${id}/analyze`,undefined,'AI กำลังอ่านสไตล์ภาพ…');toast('AI อ่านสไตล์แล้ว')}catch(e){}examples()}
+async function anaEx(id,b){b.disabled=true;b.textContent='กำลังอ่าน…';try{await post(`examples/${id}/analyze`,undefined,'AI กำลังอ่านสไตล์ภาพ…',1);toast('AI อ่านสไตล์แล้ว')}catch(e){}examples()}
 async function delEx(id){if(confirm('ลบภาพตัวอย่างนี้?')){await api('examples/'+id,{method:'DELETE'});toast('ลบแล้ว');examples()}}
 /* ===== ตั้งค่า ===== */
 async function settings(){S=await api('settings');drawSet()}

@@ -701,3 +701,18 @@ def test_loose_inputs_are_fixed_instead_of_rejected(env):
     g = a.get("/api/settings").json()
     assert [s["size"] for s in g["styles"]] == ["1024x1024", "1024x1024", "1080x1350"] and g["image"]["size"] == "1024x768"
     assert g["facebook"][0]["page_id"] == "12345"
+
+
+def test_cancel_throws_the_ai_answer_away(env, monkeypatch):
+    from app import gemma
+    app, _ = env
+    a = client(app, "boss", "bosspassword1")
+    monkeypatch.setattr(gemma, "generate_posts", lambda t, o, au, n, tc, know, style, poster=False: [
+        dict(topic="t", image_prompt="p", caption="c", hashtags="#a") for _ in range(n)])
+    monkeypatch.setattr(gemma, "suggest_title", lambda *x: "T")
+    body = {"title": "x", "posts": 1, "objective": "o"}
+    assert a.post("/api/cancel/J1").status_code == 200
+    r = a.post("/api/campaigns", json=body, headers={"x-job": "J1"})
+    assert r.status_code == 499 and a.get("/api/campaigns").json() == []                # nothing was saved
+    assert a.post("/api/campaigns", json=body, headers={"x-job": "J1"}).status_code == 200      # a cancel is used once
+    assert a.post("/api/campaigns", json=body).status_code == 200                       # no job id: never cancelled
