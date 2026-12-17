@@ -648,3 +648,36 @@ def test_old_single_page_settings_still_load(env):
     f = a.get("/api/settings").json()["facebook"]
     assert len(f) == 1 and f[0]["page_id"] == "5" and f[0]["key_set"] is True and f[0]["key"] is None
     assert a.get("/api/config").json()["pages"] == [{"id": "5", "name": "5"}]
+
+
+def test_image_vendors_send_their_own_wire_format(monkeypatch):
+    import base64, httpx
+    from app import imagegen
+    seen = []
+    def reply(code, j=None, content=b""):
+        return httpx.Response(code, json=j, request=httpx.Request("POST", "http://x")) if j is not None else httpx.Response(code, content=content, request=httpx.Request("GET", "http://x"))
+    img = png()
+    def fake_post(url, **k):
+        seen.append((url, k))
+        if "interactions" in url:
+            return reply(200, {"steps": [{"type": "user_input"}, {"type": "model_output", "content": [{"type": "text", "text": "ok"}, {"type": "image", "data": base64.b64encode(img).decode()}]}]})
+        return reply(200, {"data": [{"url": "http://cdn/x.png"}]}) if "ideogram" in url else reply(400, {"error": "bad key"})
+    monkeypatch.setattr(httpx, "post", fake_post)
+    monkeypatch.setattr(httpx, "get", lambda url, **k: reply(200, content=img))
+    base = {"base_url": "", "model": "nano", "key": "K1", "size": "1024x1024"}
+    assert imagegen.generate({**base, "provider": "gemini"}, "ภาพโรงงาน", "1080x1350") == img
+    url, k = seen[-1]
+    assert url == "https://generativelanguage.googleapis.com/v1beta/interactions" and k["headers"]["x-goog-api-key"] == "K1"
+    assert k["json"]["model"] == "nano" and k["json"]["input"][0]["text"] == "ภาพโรงงาน" and k["json"]["response_format"]["aspect_ratio"] == "4:5"
+    assert imagegen.generate({**base, "provider": "ideogram", "model": ""}, "p", "1024x1024") == img            # no model needed
+    url, k = seen[-1]
+    assert url == "https://api.ideogram.ai/v2/image/generate/ideogram-3" and k["headers"] == {"Api-Key": "K1"} and k["files"]["resolution"] == (None, "1024x1024")
+    assert imagegen.ready({**base, "provider": "gemini"}) and not imagegen.ready({**base, "provider": "gemini", "model": ""}) and not imagegen.ready({**base, "provider": "openai"})
+    with pytest.raises(RuntimeError, match="HTTP 400: .*bad key"):                                           # the vendor's reason reaches the user
+        imagegen.generate({**base, "provider": "openai", "base_url": "http://x/v1"}, "p", "1024x1024")
+    monkeypatch.setattr(httpx, "post", lambda url, **k: reply(200, {"steps": [{"type": "model_output", "content": [{"type": "text", "text": "no"}]}]}))
+    with pytest.raises(RuntimeError, match="did not return an image"):
+        imagegen.generate({**base, "provider": "gemini"}, "p", "1024x1024")
+    monkeypatch.setattr(httpx, "post", lambda url, **k: reply(200, {"data": [{"url": None}]}))
+    with pytest.raises(RuntimeError, match="safety"):
+        imagegen.generate({**base, "provider": "ideogram"}, "p", "1024x1024")

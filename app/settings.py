@@ -22,7 +22,8 @@ class TextAI(BaseModel):
     vision_model: str = ""      # Ollama vision model (e.g. llava, qwen2.5vl) used to describe example images
 
 class ImageAI(BaseModel):
-    base_url: str = ""          # OpenAI-compatible: POST {base_url}/images/generations
+    provider: str = Field("openai", pattern=r"^(openai|gemini|ideogram)$")     # which vendor's API; see imagegen.py
+    base_url: str = ""          # openai: POST {base_url}/images/generations; gemini/ideogram: blank = the vendor's own host
     model: str = ""
     key: str | None = None      # None/"" on save = keep the stored key
     size: str = Field("1024x1024", pattern=r"^\d{3,4}x\d{3,4}$")
