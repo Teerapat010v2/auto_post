@@ -191,7 +191,7 @@ def test_facebook_link_from_settings(env, monkeypatch):
     assert "TOK-SECRET" not in s and '"key_set":true' in s.replace(" ", "")       # token never returns to the browser
     assert "TOK-SECRET" not in u.get("/api/config").text and len(u.get("/api/config").json()["pages"]) == 1
     assert a.put("/api/settings", json={"facebook": {"page_id": "12345", "key": ""}}).status_code == 200   # blank keeps token
-    assert a.put("/api/settings", json={"facebook": {"page_id": "abc", "key": ""}}).status_code == 422     # ids are digits
+    assert a.put("/api/settings", json={"facebook": {"page_id": "abc", "key": ""}}).status_code == 422     # an id with no digits at all is a mistake, not "no page"
     seen = {}
     class R:
         def __init__(s, code, j): s.status_code, s._j = code, j
@@ -286,10 +286,10 @@ def test_settings_validation_is_specific_and_facebook_ids_are_trimmed(env):
     a = client(app, "boss", "bosspassword1")
     assert a.put("/api/settings", json={"facebook": {"page_id": " 12345\n", "key": " TOK \n"}}).status_code == 200
     assert a.get("/api/settings").json()["facebook"][0]["page_id"] == "12345"                 # pasted whitespace no longer rejects the form
-    r = a.put("/api/settings", json={"knowledge": [{"id": "k1", "title": "t", "body": "x" * 12001}]})
+    r = a.put("/api/settings", json={"knowledge": [{"id": "k1", "title": "t", "body": "x" * 100001}]})
     d = r.json()["detail"][0]
-    assert r.status_code == 422 and d["loc"][-3:] == ["knowledge", 0, "body"] and d["ctx"]["max_length"] == 12000   # what errText() turns into "Prompt ชุดที่ 1 > ข้อความ prompt ยาวเกิน 12000"
-    assert a.put("/api/settings", json={"knowledge": [{"id": "k1", "title": "t", "body": "x" * 12000}], "text": {"system": "s" * 8000}}).status_code == 200
+    assert r.status_code == 422 and d["loc"][-3:] == ["knowledge", 0, "body"] and d["ctx"]["max_length"] == 100000   # what errText() turns into "Prompt ชุดที่ 1 > ข้อความ prompt ยาวเกิน 12000"
+    assert a.put("/api/settings", json={"knowledge": [{"id": "k1", "title": "t", "body": "x" * 100000}], "text": {"system": "s" * 100000}}).status_code == 200
 
 
 def test_relay_only_carries_local_targets(monkeypatch):
@@ -463,7 +463,7 @@ def test_auto_campaigns_run_when_due_and_repeat(env, monkeypatch):
         if rows[one]["status"] == "done" and rows[rep]["status"] == "pending" and rows[rep]["campaign_id"]:
             break
         time.sleep(.1)
-    assert rows[one]["status"] == "done" and rows[one]["campaign_id"]
+    assert rows[one]["status"] == "done" and rows[one]["campaign_id"], rows[one]["error"]
     titles = {r["id"]: r["title"] for r in c.execute("SELECT id,title FROM campaigns")}
     assert sorted(titles.values()) == ["AI-NAMED 0", "My own"] or sorted(titles.values()) == ["AI-NAMED 1", "My own"]
     assert rows[rep]["status"] == "pending" and rows[rep]["run_at"] > past and rows[rep]["error"] == ""    # daily job moved to the future
@@ -496,7 +496,7 @@ def test_facebook_exchange_saves_a_page_token_that_never_expires(env, monkeypatc
     monkeypatch.setattr(httpx, "get", fake_get)
     body = {"app_id": "123", "app_secret": "SECRET99", "user_token": "U" * 30, "page_id": "222"}
     assert u.post("/api/facebook/exchange", json=body).status_code == 403
-    assert a.post("/api/facebook/exchange", json={**body, "app_id": "abc"}).status_code == 422
+    assert a.post("/api/facebook/exchange", json={**body, "app_id": ""}).status_code == 422                 # a blank field is still refused
     r = a.post("/api/facebook/exchange", json=body)
     assert r.status_code == 200 and r.json() == {"page_id": "222", "name": "Guru", "never_expires": True, "valid": True, "scopes": ["pages_manage_posts"]}
     assert "PAGE-FOREVER" not in r.text and "SECRET99" not in a.get("/api/settings").text            # the token never goes back to the browser
@@ -686,6 +686,18 @@ def test_image_vendors_send_their_own_wire_format(monkeypatch):
 def test_style_suffix_can_hold_a_long_poster_prompt(env):
     app, _ = env
     a = client(app, "boss", "bosspassword1")
-    st = {"id": "s1", "name": "Guru IT", "size": "1024x1024", "suffix": "p" * 1500, "negative": "n" * 600}
+    st = {"id": "s1", "name": "Guru IT", "size": "1024x1024", "suffix": "p" * 20000, "negative": "n" * 5000}
     assert a.put("/api/settings", json={"styles": [st]}).status_code == 200
-    assert a.put("/api/settings", json={"styles": [{**st, "suffix": "p" * 4001}]}).status_code == 422
+    assert a.put("/api/settings", json={"styles": [{**st, "suffix": "p" * 50001}]}).status_code == 422
+
+
+def test_loose_inputs_are_fixed_instead_of_rejected(env):
+    app, _ = env
+    a = client(app, "boss", "bosspassword1")
+    st = {"id": "s1", "name": "n", "suffix": "", "negative": ""}
+    r = a.put("/api/settings", json={"styles": [{**st, "size": "1024 × 1024"}, {**st, "id": "s2", "size": "banana"}, {**st, "id": "s3", "size": "1080X1350"}],
+                                     "image": {"size": "1024*768"}, "facebook": [{"page_id": "id: 123 45", "key": "T"}]})
+    assert r.status_code == 200
+    g = a.get("/api/settings").json()
+    assert [s["size"] for s in g["styles"]] == ["1024x1024", "1024x1024", "1080x1350"] and g["image"]["size"] == "1024x768"
+    assert g["facebook"][0]["page_id"] == "12345"

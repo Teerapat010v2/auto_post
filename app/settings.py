@@ -1,24 +1,39 @@
 """Everything the admin can tune lives here: AI models, image API, styles, knowledge, .md template."""
-import json, os
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+import json, os, re
+from typing import Annotated
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
+
+def _size(v):
+    """'1024 × 1024', '1024X1024', '1024*1024' all mean 1024x1024; anything unreadable falls back instead of blocking the save."""
+    m = re.fullmatch(r"(\d{2,5})\s*[x×*]\s*(\d{2,5})", str(v or "").strip().lower())
+    return f"{m[1]}x{m[2]}" if m else "1024x1024"
+
+def _digits(v):
+    raw = str(v or "").strip()
+    d = re.sub(r"\D", "", raw)
+    if raw and not d:                  # text with no digits at all is a mistake: refuse it, don't silently turn it into "no page" and drop a linked one
+        raise ValueError("ต้องมีตัวเลข")
+    return d
+
+Size = Annotated[str, BeforeValidator(_size)]      # shortcut: the limits below only stop runaway input (the page was refusing real prompts); no per-field tuning
 
 class Style(BaseModel):
     id: str = Field(max_length=40)
-    name: str = Field(max_length=80)
-    suffix: str = Field("", max_length=4000)     # appended to every image prompt
-    negative: str = Field("", max_length=1000)
-    size: str = Field("1024x1024", pattern=r"^\d{3,4}x\d{3,4}$")
+    name: str = Field(max_length=200)
+    suffix: str = Field("", max_length=50000)     # appended to every image prompt
+    negative: str = Field("", max_length=10000)
+    size: Size = "1024x1024"
 
 class Knowledge(BaseModel):
     id: str = Field(max_length=40)
-    title: str = Field(max_length=120)
-    body: str = Field("", max_length=12000)
+    title: str = Field(max_length=300)
+    body: str = Field("", max_length=100000)
     on: bool = True
 
 class TextAI(BaseModel):
     url: str = ""
     model: str = ""
-    system: str = Field("", max_length=8000)
+    system: str = Field("", max_length=100000)
     vision_model: str = ""      # Ollama vision model (e.g. llava, qwen2.5vl) used to describe example images
 
 class ImageAI(BaseModel):
@@ -26,27 +41,27 @@ class ImageAI(BaseModel):
     base_url: str = ""          # openai: POST {base_url}/images/generations; gemini/ideogram: blank = the vendor's own host
     model: str = ""
     key: str | None = None      # None/"" on save = keep the stored key
-    size: str = Field("1024x1024", pattern=r"^\d{3,4}x\d{3,4}$")
+    size: Size = "1024x1024"
 
 class FB(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)    # pasted ids/tokens often carry a trailing space or newline
-    page_id: str = Field("", max_length=64, pattern=r"^\d*$")
-    name: str = Field("", max_length=120)      # label in the page picker
+    page_id: Annotated[str, BeforeValidator(_digits)] = ""      # keep only the digits: "id: 123 45" pasted whole still works
+    name: str = Field("", max_length=300)      # label in the page picker
     key: str | None = None      # Page access token; same keep-if-blank rule as the image keys (matched by page_id)
 
 class Poster(BaseModel):
     on: bool = False
-    brand: str = Field("", max_length=120)       # name shown in the logo tab
-    colors: str = Field("", max_length=300)
-    layout: str = Field("", max_length=1500)
-    footer: str = Field("", max_length=600)      # fixed lines printed on every poster (phone, LINE, website), one per line
+    brand: str = Field("", max_length=300)       # name shown in the logo tab
+    colors: str = Field("", max_length=1000)
+    layout: str = Field("", max_length=20000)
+    footer: str = Field("", max_length=5000)      # fixed lines printed on every poster (phone, LINE, website), one per line
 
 class Settings(BaseModel):
     text: TextAI = TextAI()
     image: ImageAI = ImageAI()            # external API
     image_local: ImageAI = ImageAI()      # image server on this network (same wire format)
-    styles: list[Style] = Field(default_factory=list, max_length=50)
-    knowledge: list[Knowledge] = Field(default_factory=list, max_length=100)
+    styles: list[Style] = Field(default_factory=list, max_length=500)
+    knowledge: list[Knowledge] = Field(default_factory=list, max_length=500)
     facebook: list[FB] = Field(default_factory=list, max_length=20)      # every linked Page; each post picks one
 
     @field_validator("facebook", mode="before")
@@ -54,7 +69,7 @@ class Settings(BaseModel):
     def _one_page_used_to_be_an_object(cls, v):
         return ([v] if v.get("page_id") else []) if isinstance(v, dict) else v
     poster: Poster = Poster()
-    md_template: str = Field("", max_length=8000)
+    md_template: str = Field("", max_length=100000)
 
 DEFAULT_SYSTEM = """คุณคือนักการตลาดคอนเทนต์ของเพจ Facebook ภาษาไทย เขียนให้คนทั่วไปอ่านเข้าใจง่าย เป็นกันเอง สุภาพ ไม่โอ้อวดเกินจริง
 - แคปชัน: 2-5 ประโยค เปิดด้วยประโยคที่ดึงความสนใจ ลงท้ายด้วยคำชวนให้ทำอย่างใดอย่างหนึ่ง (ทักแชท กดติดตาม แวะมาที่ร้าน) ใช้อีโมจิได้ไม่เกิน 2 ตัว

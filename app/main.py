@@ -1,4 +1,4 @@
-import io, json, os, shutil, threading, time
+import io, json, os, re, shutil, sqlite3, threading, time
 import httpx
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -133,8 +133,8 @@ class NewCampaign(BaseModel):
     audience: str = ""
     posts: int = 7
     style_id: str = ""
-    note: str = Field("", max_length=500)       # what the images should look like, in a sentence
-    assets: list[int] = Field([], max_length=12)
+    note: str = Field("", max_length=5000)       # what the images should look like, in a sentence
+    assets: list[int] = Field([], max_length=50)
 
 def own_campaign(c, cid, u):
     row = c.execute("SELECT * FROM campaigns WHERE id=?", (cid,)).fetchone()
@@ -222,10 +222,17 @@ def make_campaign(c, u, b: NewCampaign) -> str:
     except Exception as e:
         raise HTTPException(502, f"AI failed: {e}")
     year = time.strftime("%Y")
-    n = max([int(r[0][-4:]) for r in c.execute("SELECT id FROM campaigns WHERE id LIKE ?", (f"CAM-{year}-%",))] + [0]) + 1   # not COUNT: deleting a campaign must not recycle a live id
-    cid = f"CAM-{year}-{n:04d}"
-    c.execute("INSERT INTO campaigns(id,title,objective,audience,style_id,owner_id,note,asset_ids) VALUES(?,?,?,?,?,?,?,?)",
-              (cid, title, b.objective, b.audience, st["id"] if st else "", u["id"], b.note.strip(), ",".join(str(r["id"]) for r in picked)))
+    for _ in range(20):      # two campaigns finishing at once (a scheduled one and a manual one) read the same max: the loser takes the next number instead of losing minutes of AI work
+        n = max([int(r[0][-4:]) for r in c.execute("SELECT id FROM campaigns WHERE id LIKE ?", (f"CAM-{year}-%",))] + [0]) + 1   # not COUNT: deleting a campaign must not recycle a live id
+        cid = f"CAM-{year}-{n:04d}"
+        try:
+            c.execute("INSERT INTO campaigns(id,title,objective,audience,style_id,owner_id,note,asset_ids) VALUES(?,?,?,?,?,?,?,?)",
+                      (cid, title, b.objective, b.audience, st["id"] if st else "", u["id"], b.note.strip(), ",".join(str(r["id"]) for r in picked)))
+            break
+        except sqlite3.IntegrityError:
+            continue
+    else:
+        raise HTTPException(409, "campaign number busy, try again")
     for i, p in enumerate(items, 1):
         c.execute("INSERT INTO posts(campaign_id,n,topic,image_prompt,caption,hashtags,headline,subline,points,offer,status) VALUES(?,?,?,?,?,?,?,?,?,?,'WAITING_FOR_IMAGE')",
                   (cid, i, p["topic"], p["image_prompt"], p["caption"], p["hashtags"], *(p.get(k, "") for k in ("headline", "subline", "points", "offer"))))
@@ -245,9 +252,9 @@ def list_campaigns(u=Depends(me)):
     return rows
 
 class CampaignEdit(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
-    objective: str = Field("", max_length=2000)
-    audience: str = Field("", max_length=2000)
+    title: str = Field(min_length=1, max_length=500)
+    objective: str = Field("", max_length=20000)
+    audience: str = Field("", max_length=20000)
 
 @app.patch("/api/campaigns/{cid}")
 def edit_campaign(cid: str, b: CampaignEdit, u=Depends(me)):
@@ -654,16 +661,16 @@ class FBCheck(BaseModel):
     token: str = ""     # blank = use the saved token
 
 class FBExchange(BaseModel):
-    app_id: str = Field(min_length=1, max_length=40, pattern=r"^\d+$")
-    app_secret: str = Field(min_length=8, max_length=100)
-    user_token: str = Field(min_length=20, max_length=1000)
-    page_id: str = Field("", max_length=40, pattern=r"^\d*$")
+    app_id: str = Field(min_length=1, max_length=200)
+    app_secret: str = Field(min_length=1, max_length=500)
+    user_token: str = Field(min_length=1, max_length=5000)
+    page_id: str = Field("", max_length=200)
 
 @app.post("/api/facebook/exchange")
 def facebook_exchange(b: FBExchange, a=Depends(admin)):
     """Turns a short-lived token into the Page's non-expiring token and saves it. Nothing secret is returned or stored except that Page token."""
     try:
-        r = facebook.exchange(b.app_id.strip(), b.app_secret.strip(), b.user_token.strip(), b.page_id.strip())
+        r = facebook.exchange(re.sub(r"\D", "", b.app_id), b.app_secret.strip(), b.user_token.strip(), re.sub(r"\D", "", b.page_id))
     except Exception as e:
         raise HTTPException(502, f"Facebook failed: {e}")
     c = db.conn()
@@ -794,9 +801,9 @@ async def add_asset(file: UploadFile = File(...), name: str = Form(""), kind: st
     return {"id": cur.lastrowid}
 
 class AssetEdit(BaseModel):
-    name: str | None = Field(None, max_length=80)
+    name: str | None = Field(None, max_length=200)
     kind: str | None = None
-    description: str | None = Field(None, max_length=600)
+    description: str | None = Field(None, max_length=5000)
 
 @app.patch("/api/assets/{aid}")
 def edit_asset(aid: int, b: AssetEdit, a=Depends(admin)):
