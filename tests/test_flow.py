@@ -684,7 +684,8 @@ def test_image_vendors_send_their_own_wire_format(monkeypatch):
 
 
 def test_style_suffix_can_hold_a_long_poster_prompt(env):
-    a = env
+    app, _ = env
+    a = client(app, "boss", "bosspassword1")
     st = {"id": "s1", "name": "Guru IT", "size": "1024x1024", "suffix": "p" * 1500, "negative": "n" * 600}
     assert a.put("/api/settings", json={"styles": [st]}).status_code == 200
     assert a.put("/api/settings", json={"styles": [{**st, "suffix": "p" * 4001}]}).status_code == 422
