@@ -50,10 +50,14 @@ async def same_origin(request: Request, call_next):
 
 PROXY_HEADERS = ("x-forwarded-for", "x-forwarded-host", "x-real-ip", "forwarded", "via", "cf-connecting-ip", "cf-ray", "true-client-ip")
 
+def local_mode() -> bool:
+    """The installed app on this PC (start.cmd), not a hosted copy. Running a command on the machine is only allowed here."""
+    return os.environ.get("LOCAL_AUTOLOGIN", "1" if os.environ.get("AIC_LAUNCHER") else "0") == "1"
+
 def autologin_ok(request: Request) -> bool:
     """This PC only: loopback client + loopback Host + no proxy/tunnel headers. A tunnel (cloudflared, ngrok) also connects from 127.0.0.1,
     so the Host and proxy-header checks are what keep the open internet out. Default on when started with start.cmd; LOCAL_AUTOLOGIN=0 turns it off."""
-    if os.environ.get("LOCAL_AUTOLOGIN", "1" if os.environ.get("AIC_LAUNCHER") else "0") != "1":
+    if not local_mode():
         return False
     h = request.headers.get("host") or ""
     host = h[:h.index("]") + 1] if h.startswith("[") and "]" in h else h.split(":")[0]
@@ -394,15 +398,21 @@ async def upload_image(cid: str, n: int, file: UploadFile = File(...), u=Depends
 
 @app.post("/api/campaigns/{cid}/posts/{n}/generate-image")
 def generate_image(cid: str, n: int, request: Request, source: str = "api", u=Depends(me)):
-    if source not in ("api", "local"):
-        raise HTTPException(400, "source must be api or local")
+    if source not in ("api", "local", "cli"):
+        raise HTTPException(400, "source must be api, local or cli")
+    if source == "cli" and not local_mode():
+        raise HTTPException(403, "the command source runs only in the app installed on this PC")
     c = db.conn()
     camp, p = get_post(c, cid, n, u)
     conf = cfg.load(c, with_key=True)
     st = style_of(conf, camp)
-    ic = conf["image" if source == "api" else "image_local"]
     try:
-        data = imagegen.generate(ic, full_prompt(p, st, conf["poster"], extra_of(c, camp)), st["size"] if st else ic["size"])
+        prompt = full_prompt(p, st, conf["poster"], extra_of(c, camp))
+        if source == "cli":
+            data = imagegen.run_cli(conf["image_cli"], prompt, db.DATA / "cli-images")
+        else:
+            ic = conf["image" if source == "api" else "image_local"]
+            data = imagegen.generate(ic, prompt, st["size"] if st else ic["size"])
     except Exception as e:
         raise HTTPException(502, f"image AI failed: {e}")
     stop_if_cancelled(request)
@@ -763,6 +773,7 @@ def config(request: Request, u=Depends(me)):
     return {"auto": getattr(request.state, "auto", False), "role": u["role"], "username": u["username"], "styles": [{"id": x["id"], "name": x["name"]} for x in conf["styles"]],
             "image_ready": {k: imagegen.ready(conf[n]) for k, n in (("api", "image"), ("local", "image_local"))},
             "image_model": {"api": conf["image"]["model"], "local": conf["image_local"]["model"]},
+            "cli": {"local": local_mode(), "presets": imagegen.CLI_PRESETS, "tool": conf["image_cli"]["tool"]},
             "assets": asset_list(db.conn()), "backup": {"on": backup.enabled(), "last": backup.state["last"], "error": backup.state["error"]}, "poster": conf["poster"]["on"], "poster_cfg": {k: conf["poster"][k] for k in ("brand", "colors", "footer")}, "relay": relay.connected(), "pages": [{"id": x["page_id"], "name": x["name"] or x["page_id"]} for x in conf["facebook"] if x["page_id"] and x["key_set"]] or ([{"id": os.environ["FB_PAGE_ID"], "name": os.environ["FB_PAGE_ID"]}] if os.environ.get("FB_PAGE_ID") and os.environ.get("FB_PAGE_TOKEN") else [])}
 
 @app.get("/api/image/models")

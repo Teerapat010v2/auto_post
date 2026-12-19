@@ -1,4 +1,5 @@
-import base64, math
+import base64, math, os, shlex, shutil, subprocess, time
+from pathlib import Path
 import httpx
 from . import relay
 
@@ -50,6 +51,38 @@ def _ideogram(cfg, prompt, size):
     if not url:
         raise RuntimeError("Ideogram returned no image (its safety check blocked it): change the prompt")
     return _download(url)
+
+CLI_PRESETS = {      # examples only: not run against the real tools yet. Codex needs --skip-git-repo-check outside a git folder; Gemini image tools come from the nanobanana extension
+    "codex": "codex exec --skip-git-repo-check --sandbox workspace-write -",
+    "gemini": 'gemini --approval-mode yolo -p "Do what the text above asks."',
+    "custom": "",
+}
+CLI_LEAD = ("Create ONE image from the description below with your image generation tool (the $imagegen skill in Codex, the generate_image tool in Gemini). "
+            "Save it as a PNG or JPG file in the current folder. Do nothing else.\n\nDescription:\n")
+
+def run_cli(cfg: dict, prompt: str, default_out) -> bytes:
+    """The prompt goes in on stdin, never into the command line: on Windows the tools are .cmd files and a quote or & in AI text could run something else."""
+    cmd = cfg["command"].strip() or CLI_PRESETS.get(cfg["tool"], "")
+    if not cmd:
+        raise RuntimeError("no command set (Settings > Image > command line)")
+    out = Path(os.path.expandvars(cfg["out"].strip())).expanduser() if cfg["out"].strip() else Path(default_out)
+    out.mkdir(parents=True, exist_ok=True)
+    argv = [a[1:-1] if len(a) > 1 and a[0] == a[-1] and a[0] in "\"'" else a for a in shlex.split(cmd, posix=os.name != "nt")]
+    argv = [a.replace("{out}", str(out)) for a in argv]
+    exe = shutil.which(argv[0])
+    if not exe:
+        raise RuntimeError(f"'{argv[0]}' not found on this PC: install it and sign in, or fix the command")
+    start = time.time() - 1
+    try:
+        r = subprocess.run([exe, *argv[1:]], input=(CLI_LEAD + prompt).encode("utf-8"), cwd=out, capture_output=True, timeout=cfg["wait"])
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"the command did not finish in {cfg['wait']} s")      # shortcut: on Windows only the .cmd shell is killed, upgrade to a process-tree kill if it lingers
+    dirs = [out] + ([Path(os.path.expandvars(cfg["watch"].strip())).expanduser()] if cfg["watch"].strip() else [])
+    new = [f for d in dirs if d.is_dir() for f in d.rglob("*") if f.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp") and f.is_file() and f.stat().st_mtime >= start]
+    if not new:
+        tail = ((r.stderr or b"") + (r.stdout or b""))[-300:].decode("utf-8", "replace").strip()
+        raise RuntimeError(f"no new image in {out} (exit code {r.returncode}): {tail}")
+    return max(new, key=lambda f: f.stat().st_mtime).read_bytes()
 
 def models(cfg: dict) -> list:
     """Image models this Google key can see. Seeing one is not the same as having free quota for it: a 429 'limit: 0' still means billing."""

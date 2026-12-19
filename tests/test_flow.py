@@ -735,3 +735,33 @@ def test_gemini_model_list_shows_only_image_models(env, monkeypatch):
     monkeypatch.setattr(httpx, "get", lambda url, **k: httpx.Response(403, text="API key not valid", request=httpx.Request("GET", url)))
     r = a.get("/api/image/models")
     assert r.status_code == 502 and "API key not valid" in r.text
+
+
+def test_cli_image_source_runs_the_command_and_takes_the_new_image(env, monkeypatch, tmp_path):
+    import sys
+    app, _ = env
+    a = client(app, "boss", "bosspassword1")
+    script = tmp_path / "fake.py"
+    script.write_text("import sys, pathlib\nfrom PIL import Image\n"
+                      "pathlib.Path('seen.txt').write_text(sys.stdin.buffer.read().decode('utf-8'), encoding='utf-8')\n"
+                      "Image.new('RGB', (8, 8), 'red').save('out.png')\n", encoding="utf-8")
+    cid = a.post("/api/campaigns", json={"title": "T", "posts": 1}).json()["id"]
+    base = f"/api/campaigns/{cid}/posts/1"
+    assert a.post(base + "/generate-image?source=cli").status_code == 403           # a hosted copy never runs commands
+    cf = a.get("/api/config").json()["cli"]
+    assert cf["local"] is False and "codex" in cf["presets"]["codex"]
+    monkeypatch.setenv("LOCAL_AUTOLOGIN", "1")
+    out = tmp_path / "o"
+    ok = {"tool": "custom", "command": f'"{sys.executable}" "{script}"', "out": str(out), "wait": "30"}      # "30" is fixed to the number 30
+    assert a.put("/api/settings", json={"image_cli": ok}).status_code == 200
+    assert a.post(base + "/generate-image?source=cli").status_code == 200
+    assert "Description:" in (out / "seen.txt").read_text(encoding="utf-8")         # the prompt arrived on stdin, with the lead-in
+    assert a.get(base + "/image").status_code == 200
+    # the command ran but saved nothing, and a program that is not installed: both say why
+    quiet = tmp_path / "quiet.py"; quiet.write_text("print('hello')\n")
+    a.put("/api/settings", json={"image_cli": {**ok, "command": f'"{sys.executable}" "{quiet}"', "out": str(tmp_path / "o2")}})
+    r = a.post(base + "/generate-image?source=cli")
+    assert r.status_code == 502 and "no new image" in r.text and "hello" in r.text, r.text
+    a.put("/api/settings", json={"image_cli": {**ok, "command": "nosuchtool-xyz --go"}})
+    r = a.post(base + "/generate-image?source=cli")
+    assert r.status_code == 502 and "not found" in r.text, r.text

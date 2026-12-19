@@ -43,6 +43,20 @@ class ImageAI(BaseModel):
     key: str | None = None      # None/"" on save = keep the stored key
     size: Size = "1024x1024"
 
+def _wait(v):
+    try:
+        return min(7200, max(30, int(float(str(v).strip()))))
+    except Exception:
+        return 600           # a bad value is fixed, not refused
+
+class ImageCLI(BaseModel):
+    """Image source 3: run a command-line AI on this PC (Codex for GPT, Gemini CLI...) and pick up the image it saves."""
+    tool: str = Field("codex", pattern=r"^(codex|gemini|custom)$")
+    command: str = Field("", max_length=2000)        # blank = the tool's example command (imagegen.CLI_PRESETS)
+    out: str = Field("", max_length=500)             # folder the command runs in; blank = <data>/cli-images
+    watch: str = Field("", max_length=500)           # one more folder to look for the new image in (a tool that saves elsewhere)
+    wait: Annotated[int, BeforeValidator(_wait)] = 600
+
 class FB(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)    # pasted ids/tokens often carry a trailing space or newline
     page_id: Annotated[str, BeforeValidator(_digits)] = ""      # keep only the digits: "id: 123 45" pasted whole still works
@@ -60,6 +74,7 @@ class Settings(BaseModel):
     text: TextAI = TextAI()
     image: ImageAI = ImageAI()            # external API
     image_local: ImageAI = ImageAI()      # image server on this network (same wire format)
+    image_cli: ImageCLI = ImageCLI()      # command-line AI on this PC; only runs in the installed app
     styles: list[Style] = Field(default_factory=list, max_length=500)
     knowledge: list[Knowledge] = Field(default_factory=list, max_length=500)
     facebook: list[FB] = Field(default_factory=list, max_length=20)      # every linked Page; each post picks one
