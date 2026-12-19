@@ -51,6 +51,12 @@ def _ideogram(cfg, prompt, size):
         raise RuntimeError("Ideogram returned no image (its safety check blocked it): change the prompt")
     return _download(url)
 
+def models(cfg: dict) -> list:
+    """Image models this Google key can see. Seeing one is not the same as having free quota for it: a 429 'limit: 0' still means billing."""
+    r = _ok(httpx.get((cfg["base_url"] or "https://generativelanguage.googleapis.com").rstrip("/") + "/v1beta/models?pageSize=200",
+                      headers={"x-goog-api-key": cfg.get("key") or ""}, timeout=30))      # shortcut: first 200 models only, upgrade when Google lists more
+    return sorted(n for n in (m["name"].removeprefix("models/") for m in r.json().get("models", [])) if "image" in n and "imagen" not in n)     # Imagen models use another endpoint (:predict) this app does not call
+
 def generate(cfg: dict, prompt: str, size: str) -> bytes:
     if not ready(cfg):
         raise RuntimeError("image API not configured (Settings > Image API)")

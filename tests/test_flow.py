@@ -716,3 +716,22 @@ def test_cancel_throws_the_ai_answer_away(env, monkeypatch):
     assert r.status_code == 499 and a.get("/api/campaigns").json() == []                # nothing was saved
     assert a.post("/api/campaigns", json=body, headers={"x-job": "J1"}).status_code == 200      # a cancel is used once
     assert a.post("/api/campaigns", json=body).status_code == 200                       # no job id: never cancelled
+
+
+def test_gemini_model_list_shows_only_image_models(env, monkeypatch):
+    import httpx
+    app, _ = env
+    a = client(app, "boss", "bosspassword1")
+    assert a.get("/api/image/models").status_code == 400            # default provider is not gemini
+    assert a.put("/api/settings", json={"image": {"provider": "gemini", "key": "K1", "model": "x"}}).status_code == 200
+    seen = []
+    def fake_get(url, **k):
+        seen.append((url, k["headers"]))
+        return httpx.Response(200, json={"models": [{"name": "models/gemini-2.5-flash"}, {"name": "models/gemini-3-flash-image"}, {"name": "models/imagen-4"}]}, request=httpx.Request("GET", url))
+    monkeypatch.setattr(httpx, "get", fake_get)
+    r = a.get("/api/image/models")
+    assert r.json() == {"models": ["gemini-3-flash-image"]}, r.text   # Imagen models are hidden: the app cannot call them
+    assert seen[0][1]["x-goog-api-key"] == "K1" and "/v1beta/models" in seen[0][0]
+    monkeypatch.setattr(httpx, "get", lambda url, **k: httpx.Response(403, text="API key not valid", request=httpx.Request("GET", url)))
+    r = a.get("/api/image/models")
+    assert r.status_code == 502 and "API key not valid" in r.text

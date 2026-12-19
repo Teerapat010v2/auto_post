@@ -765,6 +765,16 @@ def config(request: Request, u=Depends(me)):
             "image_model": {"api": conf["image"]["model"], "local": conf["image_local"]["model"]},
             "assets": asset_list(db.conn()), "backup": {"on": backup.enabled(), "last": backup.state["last"], "error": backup.state["error"]}, "poster": conf["poster"]["on"], "poster_cfg": {k: conf["poster"][k] for k in ("brand", "colors", "footer")}, "relay": relay.connected(), "pages": [{"id": x["page_id"], "name": x["name"] or x["page_id"]} for x in conf["facebook"] if x["page_id"] and x["key_set"]] or ([{"id": os.environ["FB_PAGE_ID"], "name": os.environ["FB_PAGE_ID"]}] if os.environ.get("FB_PAGE_ID") and os.environ.get("FB_PAGE_TOKEN") else [])}
 
+@app.get("/api/image/models")
+def image_models(a=Depends(admin)):
+    ic = cfg.load(db.conn(), with_key=True)["image"]
+    if ic.get("provider") != "gemini":
+        raise HTTPException(400, "model list is only for Google Gemini")
+    try:
+        return {"models": imagegen.models(ic)}
+    except Exception as e:
+        raise HTTPException(502, f"image AI failed: {e}")
+
 @app.get("/api/settings")
 def get_settings(a=Depends(admin)):
     return cfg.load(db.conn())
