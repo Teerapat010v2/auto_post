@@ -1,4 +1,4 @@
-import io, json, os, re, shutil, sqlite3, threading, time
+import io, json, os, queue, re, shutil, sqlite3, threading, time
 import httpx
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -261,6 +261,10 @@ def make_campaign(c, u, b: NewCampaign, check=lambda: None) -> str:
                   (cid, i, p["topic"], p["image_prompt"], p["caption"], p["hashtags"], *(p.get(k, "") for k in ("headline", "subline", "points", "offer"))))
     db.audit(c, u["id"], "campaign_create", cid)
     c.commit()
+    try:
+        queue_images(c, cid, u)          # the campaign is saved: a problem here must never fail the request
+    except Exception as e:
+        print("auto images:", e, flush=True)
     return cid
 
 @app.get("/api/campaigns")
@@ -308,7 +312,8 @@ def get_campaign(cid: str, u=Depends(me)):
     posts = [dict(r) for r in c.execute("SELECT * FROM posts WHERE campaign_id=? ORDER BY n", (cid,))]
     for p in posts:
         p.pop("image_path")
-    return {**dict(camp), "posts": posts}
+    job = IMG_JOBS.get(cid)
+    return {**dict(camp), "posts": posts, "auto_images": {k: v for k, v in job.items() if k != "stop"} if job else None}
 
 def get_post(c, cid, n, u):
     camp = own_campaign(c, cid, u)
@@ -369,6 +374,79 @@ def edit_post(cid: str, n: int, b: Edit, u=Depends(me)):
     c.commit()
     return {}
 
+CLI_LOCK = threading.Lock()      # two command runs at once would each pick up the other's newest image
+
+def draw(c, camp, p, conf, source) -> bytes:
+    """One image for one post from the chosen source. Shared by the button and the background job."""
+    st = style_of(conf, camp)
+    prompt = full_prompt(p, st, conf["poster"], extra_of(c, camp))
+    if source == "cli":
+        with CLI_LOCK:
+            return imagegen.run_cli(conf["image_cli"], prompt, db.DATA / "cli-images")
+    ic = conf["image" if source == "api" else "image_local"]
+    return imagegen.generate(ic, prompt, st["size"] if st else ic["size"])
+
+# ---- automatic images after a campaign is made ----
+IMG_JOBS = {}          # campaign id -> {state: running|done|stopped|not_ready, done, total, errors[], stop}; memory only: a restart forgets it and the posts just stay "no image yet"
+IMGQ = queue.Queue()
+_worker = []
+
+def image_worker():
+    while True:
+        cid, source, u = IMGQ.get()
+        job = IMG_JOBS[cid]
+        try:
+            c = db.conn()
+            conf = cfg.load(c, with_key=True)
+            camp = c.execute("SELECT * FROM campaigns WHERE id=?", (cid,)).fetchone()
+            for p in c.execute("SELECT * FROM posts WHERE campaign_id=? AND status='WAITING_FOR_IMAGE' ORDER BY n", (cid,)).fetchall():
+                if job["stop"]:
+                    break
+                try:
+                    store_image(c, cid, p["n"], p, draw(c, camp, p, conf, source), u)
+                except Exception as e:
+                    job["errors"].append(f"{p['n']}: {getattr(e, 'detail', e)}")
+                job["done"] += 1
+        except Exception as e:
+            job["errors"].append(str(e))
+        job["state"] = "stopped" if job["stop"] else "done"
+
+def queue_images(c, cid, u, source=None):
+    conf = cfg.load(c)
+    source = source or conf["auto_image"]
+    if not source:
+        return
+    if not _worker:
+        _worker.append(threading.Thread(target=image_worker, daemon=True))
+        _worker[0].start()
+    ok = {"api": imagegen.ready(conf["image"]), "local": imagegen.ready(conf["image_local"]), "cli": local_mode()}[source]
+    total = c.execute("SELECT COUNT(*) FROM posts WHERE campaign_id=? AND status='WAITING_FOR_IMAGE'", (cid,)).fetchone()[0]
+    IMG_JOBS[cid] = {"state": "running" if ok else "not_ready", "done": 0, "total": total, "errors": [], "stop": False}
+    if ok and total:
+        IMGQ.put((cid, source, dict(u)))
+    elif ok:
+        IMG_JOBS[cid]["state"] = "done"
+
+@app.post("/api/campaigns/{cid}/auto-images")
+def start_images(cid: str, source: str = "", u=Depends(me)):
+    c = db.conn()
+    own_campaign(c, cid, u)
+    if source not in ("", "api", "local", "cli"):
+        raise HTTPException(400, "source must be api, local or cli")
+    if source == "cli" and not local_mode():
+        raise HTTPException(403, "the command source runs only in the app installed on this PC")
+    if IMG_JOBS.get(cid, {}).get("state") == "running":
+        return {}
+    queue_images(c, cid, u, source or None)
+    return {}
+
+@app.post("/api/campaigns/{cid}/auto-images/stop")
+def stop_images(cid: str, u=Depends(me)):
+    own_campaign(db.conn(), cid, u)
+    if cid in IMG_JOBS:
+        IMG_JOBS[cid]["stop"] = True          # the image being made now finishes, the rest are skipped
+    return {}
+
 def store_image(c, cid, n, p, data, u):
     if len(data) > MAX_IMG:
         raise HTTPException(413, "image too large")
@@ -404,15 +482,8 @@ def generate_image(cid: str, n: int, request: Request, source: str = "api", u=De
         raise HTTPException(403, "the command source runs only in the app installed on this PC")
     c = db.conn()
     camp, p = get_post(c, cid, n, u)
-    conf = cfg.load(c, with_key=True)
-    st = style_of(conf, camp)
     try:
-        prompt = full_prompt(p, st, conf["poster"], extra_of(c, camp))
-        if source == "cli":
-            data = imagegen.run_cli(conf["image_cli"], prompt, db.DATA / "cli-images")
-        else:
-            ic = conf["image" if source == "api" else "image_local"]
-            data = imagegen.generate(ic, prompt, st["size"] if st else ic["size"])
+        data = draw(c, camp, p, cfg.load(c, with_key=True), source)
     except Exception as e:
         raise HTTPException(502, f"image AI failed: {e}")
     stop_if_cancelled(request)
@@ -772,7 +843,7 @@ def config(request: Request, u=Depends(me)):
     conf = cfg.load(db.conn())
     return {"auto": getattr(request.state, "auto", False), "role": u["role"], "username": u["username"], "styles": [{"id": x["id"], "name": x["name"]} for x in conf["styles"]],
             "image_ready": {k: imagegen.ready(conf[n]) for k, n in (("api", "image"), ("local", "image_local"))},
-            "image_model": {"api": conf["image"]["model"], "local": conf["image_local"]["model"]},
+            "image_model": {"api": conf["image"]["model"], "local": conf["image_local"]["model"]}, "auto_image": conf["auto_image"],
             "cli": {"local": local_mode(), "presets": imagegen.CLI_PRESETS, "tool": conf["image_cli"]["tool"]},
             "assets": asset_list(db.conn()), "backup": {"on": backup.enabled(), "last": backup.state["last"], "error": backup.state["error"]}, "poster": conf["poster"]["on"], "poster_cfg": {k: conf["poster"][k] for k in ("brand", "colors", "footer")}, "relay": relay.connected(), "pages": [{"id": x["page_id"], "name": x["name"] or x["page_id"]} for x in conf["facebook"] if x["page_id"] and x["key_set"]] or ([{"id": os.environ["FB_PAGE_ID"], "name": os.environ["FB_PAGE_ID"]}] if os.environ.get("FB_PAGE_ID") and os.environ.get("FB_PAGE_TOKEN") else [])}
 

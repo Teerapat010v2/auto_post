@@ -200,7 +200,7 @@ async function start(){CF=await api('config');const adm=CF.role==='admin';
  ({camp:list,ex:examples,set:settings}[adm?tab:'camp'])();bridge()}
 function go(t){if(ST0)autoSave();app.classList.add('loading');tab=t;lss('tab',t);C=null;closeSheet();start()}
 /* ===== แคมเปญ ===== */
-async function list(){C=null;app.classList.add('loading');const [cs,S0,au]=await Promise.all([api('campaigns'),CF.role==='admin'?api('settings'):null,api('auto')]);
+async function list(){C=null;clearTimeout(AT);app.classList.add('loading');const [cs,S0,au]=await Promise.all([api('campaigns'),CF.role==='admin'?api('settings'):null,api('auto')]);
  app.innerHTML=`<h1>แคมเปญ</h1><p class=lead>ให้ AI เขียนโพสต์ทั้งชุด แล้วตรวจภาพ ส่งอนุมัติ และโพสต์ขึ้น Facebook ทีละโพสต์</p>
  ${S0?`<div class=panel><h3>AI ที่ใช้เขียนโพสต์</h3><div class=row><input id=aiurl value="${esc(S0.text.url)}" style="flex:1;margin:0;min-width:220px" placeholder="เช่น http://127.0.0.1:11434 หรือลิงก์ที่ได้จาก tunnel"><button class=btn onclick="connectAI()">เชื่อมต่อ</button></div><p id=aimsg class=mut style="margin:8px 0 0">วางลิงก์ AI ของคุณแล้วกดเชื่อมต่อ ระบบจะตรวจและจำไว้ให้</p></div>`:''}
  <details class=panel ${cs.length?'':'open'}><summary style="cursor:pointer;font-weight:600;min-height:32px">สร้างแคมเปญใหม่</summary>
@@ -219,16 +219,26 @@ async function addAuto(b){const v=$('#arw').value;if(!v){toast('เลือก�
 async function delAuto(id){if(confirm('ยกเลิกรายการตั้งเวลานี้?')){await api('auto/'+id,{method:'DELETE'});toast('ลบแล้ว');list()}}
 async function mk(){const b=$('#mkb');b.disabled=true;b.textContent='กำลังสร้าง…';
  try{const id=(await post('campaigns',{title:$('#t').value,objective:$('#o').value,audience:$('#a').value,posts:+$('#n').value,style_id:$('#st').value,note:$('#vn').value,assets:[...document.querySelectorAll('.asel:checked')].map(x=>+x.value)},'AI กำลังเขียนโพสต์ทั้งชุด…',1)).id;toast('สร้างแคมเปญแล้ว');view(id)}catch(e){b.disabled=false;b.textContent='สร้างแคมเปญด้วย AI'}}
-async function view(id,keep,step){if(!keep)app.classList.add('loading');const y=scrollY;C=await api('campaigns/'+id);const cnt={};C.posts.forEach(p=>cnt[p.status]=(cnt[p.status]||0)+1);
+async function view(id,keep,step,quiet){if(!keep&&!quiet)app.classList.add('loading');const y=scrollY;C=await api('campaigns/'+id);const cnt={};C.posts.forEach(p=>cnt[p.status]=(cnt[p.status]||0)+1);
  app.innerHTML=`<button class=back onclick="list()">← แคมเปญทั้งหมด</button><h1>${esc(C.title)}</h1>
  <p class=lead>${esc(C.id)}${C.objective?' · เป้าหมาย: '+esc(C.objective):''}${C.audience?' · กลุ่มเป้าหมาย: '+esc(C.audience):''}</p>
- <div class=panel>${pipe(cnt)}${legend(cnt)}</div>
+ ${autoBar()}<div class=panel>${pipe(cnt)}${legend(cnt)}</div>
  <details class=panel><summary style="cursor:pointer;font-weight:600;min-height:32px">แก้ไขหรือลบแคมเปญ</summary>
  <div class=g2><div><label>ชื่อแคมเปญ</label><input id=et value="${esc(C.title)}"><label>เป้าหมาย</label><input id=eo2 value="${esc(C.objective)}"></div><div><label>กลุ่มเป้าหมาย</label><input id=ea value="${esc(C.audience)}"></div></div>
  <div class=row style="margin-top:14px;justify-content:space-between"><button class=btn onclick="saveCamp()">บันทึกการแก้ไข</button><button class="btn bad" onclick="delCamp()">ลบแคมเปญนี้</button></div></details>
  <div class=sheet-grid>${C.posts.map(p=>`<button class="tile d-${p.status}" onclick="openPost(${p.n})"><div class=ph><span class=no>${p.n}</span>${p.status==='WAITING_FOR_IMAGE'?'ยังไม่มีภาพ':`<img src="/api/campaigns/${esc(C.id)}/posts/${p.n}/image?v=${p.version}" alt="">`}</div>
  <div class=tt>${esc(p.topic||p.caption)}</div>${st(p.status)}${p.scheduled_at?`<div class=mut style="margin:2px 2px 0">ตั้งเวลา ${bkk(p.scheduled_at)}</div>`:''}</button>`).join('')}</div>`;
- scrollTo(0,keep?y:0);if(keep)openPost(keep,step)}
+ scrollTo(0,keep||quiet?y:0);if(keep)openPost(keep,step);clearTimeout(AT);if(C.auto_images?.state==='running')pollAuto(id)}
+function pollAuto(id){clearTimeout(AT);AT=setTimeout(()=>{if(!C||C.id!==id)return;if(openN||document.querySelector('details[open]')||document.activeElement?.matches('input,textarea,select'))return pollAuto(id);view(id,0,0,1)},4000)}
+const autoBar=()=>{const a=C.auto_images,w=C.posts.filter(p=>p.status==='WAITING_FOR_IMAGE').length;if(!a&&!(CF.auto_image&&w))return '';const run=a?.state==='running';let m,b='';
+  if(run){m=`กำลังสร้างภาพอัตโนมัติ ${a.done}/${a.total} <span class=mut>ภาพขึ้นในช่องด้านล่างทีละภาพ ตรวจได้เลย</span><div style="height:6px;border-radius:3px;background:var(--line);margin-top:8px;overflow:hidden"><div style="height:100%;width:${a.total?Math.round(100*a.done/a.total):0}%;background:var(--pri);transition:width .4s"></div></div>`;b='<button class="btn sec" onclick="autoStop()">หยุด</button>'}
+  else if(a?.state==='not_ready')m='ตั้งให้สร้างภาพอัตโนมัติไว้ แต่แหล่งภาพนั้นยังไม่พร้อม ไปที่ ตั้งค่า &gt; สร้างภาพ';
+  else if(a)m=`สร้างภาพอัตโนมัติ${a.state==='stopped'?'หยุดแล้ว':'เสร็จ'} ${a.total-w}/${a.total}${a.errors.length?` · ไม่สำเร็จ ${a.errors.length}: <span class=mut>${esc(a.errors[0].slice(0,200))}</span>`:''}`;
+  else m=`ยังมี ${w} โพสต์ที่ไม่มีภาพ`;
+  if(!run&&w&&CF.auto_image)b=`<button class=btn onclick="autoStart()">สร้างภาพที่เหลือ (${w})</button>`;
+  return `<div class=panel style="display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div style="flex:1;min-width:220px">${m}</div><div>${b}</div></div>`};
+async function autoStop(){await api('campaigns/'+C.id+'/auto-images/stop',{method:'POST'});toast('จะหยุดหลังภาพที่กำลังสร้างอยู่เสร็จ');view(C.id,0,0,1)}
+async function autoStart(){await api('campaigns/'+C.id+'/auto-images',{method:'POST',busy:'กำลังเริ่ม…'});view(C.id,0,0,1)}
 async function saveCamp(){await api('campaigns/'+C.id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:$('#et').value,objective:$('#eo2').value,audience:$('#ea').value})});toast('บันทึกแล้ว');view(C.id)}
 async function delCamp(){const pub=C.posts.filter(p=>p.status==='PUBLISHED').length;
  if(!confirm(`ลบแคมเปญ "${C.title}" และโพสต์ ${C.posts.length} รายการ รวมถึงภาพ?\n${pub?`มี ${pub} โพสต์ที่โพสต์ขึ้น Facebook แล้ว (โพสต์บน Facebook จะไม่ถูกลบ)\n`:''}ลบแล้วกู้คืนไม่ได้`))return;
@@ -390,7 +400,7 @@ async function anaEx(id,b){b.disabled=true;b.textContent='กำลังอ่�
 async function delEx(id){if(confirm('ลบภาพตัวอย่างนี้?')){await api('examples/'+id,{method:'DELETE'});toast('ลบแล้ว');examples()}}
 /* ===== ตั้งค่า ===== */
 async function settings(){S=await api('settings');drawSet()}
-const CLIN={codex:'GPT (Codex)',gemini:'Gemini CLI',custom:'ที่กำหนดเอง'};
+let AT;const CLIN={codex:'GPT (Codex)',gemini:'Gemini CLI',custom:'ที่กำหนดเอง'};
 const KIND={logo:'โลโก้',person:'คน',outfit:'เสื้อผ้า/ชุด',other:'อื่น ๆ'};
 const SUBS=[['text','ข้อความ AI'],['image','สร้างภาพ'],['styles','สไตล์ภาพ'],['poster','โปสเตอร์'],['assets','องค์ประกอบ'],['know','Prompt'],['fb','Facebook'],['md','เทมเพลตไฟล์ .md'],['users','ผู้ใช้'],['data','ที่เก็บข้อมูล'],['update','อัปเดตโปรแกรม']];
 async function gemModels(){const r=await api('image/models',{busy:'กำลังถาม Google…'});$('#gm').innerHTML=r.models.map(m=>`<option value="${esc(m)}">`).join('');$('#gml').textContent=r.models.length?'key นี้เห็นโมเดลภาพ: '+r.models.join(', ')+' (เลือกในช่องโมเดล) ถ้าสร้างแล้วยังขึ้น limit: 0 แปลว่าโมเดลนั้นไม่มีโควตาฟรี ต้องเปิดบิลหรือลองตัวอื่น':'ไม่พบโมเดลภาพที่ key นี้เห็น'}
@@ -418,7 +428,8 @@ function drawSet(){const sv=`<div class=row style="margin-top:16px"><button clas
     <label>คำสั่ง (เว้นว่าง = ใช้ตัวอย่างที่แสดงอยู่)</label><input ${bind('image_cli.command',c.command)} placeholder="${esc(CF.cli.presets[c.tool]||'')}">
     <div class=g2><div><label>โฟลเดอร์ทำงาน (เว้นว่าง = cli-images ในที่เก็บข้อมูล)</label><input ${bind('image_cli.out',c.out)}></div><div><label>โฟลเดอร์อื่นที่โปรแกรมเก็บภาพ (ไม่บังคับ)</label><input ${bind('image_cli.watch',c.watch)}></div></div>
     <label>รอสูงสุด (วินาที)</label><input ${bind('image_cli.wait',c.wait)}></div>`};
-  h=`<h2>สร้างภาพ</h2><p class=mut>ตั้งได้ 3 แหล่ง แล้วเลือกใช้ตอนสร้างภาพในขั้นตอนที่ 2 API ภายนอกเลือกผู้ให้บริการได้ ส่วน AI ในเครื่องใช้ API แบบ OpenAI (เรียก {Base URL}/images/generations)</p>`+blk('image','API ภายนอก','เลือกผู้ให้บริการ ใส่ API key และชื่อโมเดล ขนาดภาพเป็นแบบ 1024x1024','https://api.openai.com/v1',true)+blk('image_local','AI ในเครื่อง','เซิร์ฟเวอร์สร้างภาพในเครือข่ายของคุณ (เช่น ComfyUI หรือ Stable Diffusion ที่เปิด API แบบ OpenAI)','http://192.168.1.50:8080/v1')+cliBlk()+sv}
+  const autoSel=()=>`<div class=panel><h3>สร้างภาพอัตโนมัติ</h3><p class=mut>พอสร้างแคมเปญเสร็จ (ทั้งที่กดสร้างเองและที่ตั้งเวลาไว้) แอปสร้างภาพให้ทุกโพสต์เบื้องหลังทีละภาพ ภาพขึ้นในแอปให้รีวิวเอง การอนุมัติและโพสต์ยังต้องกดเอง ถ้าปิดโปรแกรมกลางทางจะไม่ทำต่อเอง ให้กด "สร้างภาพที่เหลือ" ในหน้าแคมเปญ</p><label>สร้างจาก</label><select onchange="set('auto_image',this.value)">${[['','ปิด (สร้างเองทีละโพสต์)'],['api','API ภายนอก'],['local','AI ในเครื่อง'],['cli','สั่งผ่าน CLI (เฉพาะโปรแกรมที่ติดตั้งในเครื่อง)']].map(([v,l])=>`<option value="${v}" ${S.auto_image===v?'selected':''}>${l}</option>`).join('')}</select></div>`;
+  h=`<h2>สร้างภาพ</h2><p class=mut>ตั้งได้ 3 แหล่ง แล้วเลือกใช้ตอนสร้างภาพในขั้นตอนที่ 2 API ภายนอกเลือกผู้ให้บริการได้ ส่วน AI ในเครื่องใช้ API แบบ OpenAI (เรียก {Base URL}/images/generations)</p>`+autoSel()+blk('image','API ภายนอก','เลือกผู้ให้บริการ ใส่ API key และชื่อโมเดล ขนาดภาพเป็นแบบ 1024x1024','https://api.openai.com/v1',true)+blk('image_local','AI ในเครื่อง','เซิร์ฟเวอร์สร้างภาพในเครือข่ายของคุณ (เช่น ComfyUI หรือ Stable Diffusion ที่เปิด API แบบ OpenAI)','http://192.168.1.50:8080/v1')+cliBlk()+sv}
  if(sub==='assets')h=`<h2>องค์ประกอบ</h2><p class=mut>ภาพโลโก้ คน และชุดที่ใช้ซ้ำในหลายแคมเปญ ตอนสร้างแคมเปญเลือกได้ว่าจะใช้อันไหน คำอธิบายจะถูกใส่ใน prompt ภาพ ส่วนโลโก้เว็บจะวางลงบนภาพเอง (ภาพคนและชุดต้องแนบไปกับ prompt เองเมื่อสั่ง AI อื่น)</p>
   <div class=g2><div><label>ชื่อ</label><input id=asn placeholder="เช่น ช่างสมชาย / เสื้อโปโล GURUIT"></div><div><label>ประเภท</label><select id=ask>${Object.entries(KIND).map(([k,v])=>`<option value=${k}>${v}</option>`).join('')}</select></div></div>
   <label>คำอธิบายให้ AI ภาพ (ภาษาอังกฤษดีที่สุด)</label><input id=asd placeholder="เช่น Thai man in his 30s, short black hair, navy polo shirt with a logo on the chest">

@@ -75,6 +75,7 @@ class Settings(BaseModel):
     image: ImageAI = ImageAI()            # external API
     image_local: ImageAI = ImageAI()      # image server on this network (same wire format)
     image_cli: ImageCLI = ImageCLI()      # command-line AI on this PC; only runs in the installed app
+    auto_image: str = Field("", pattern=r"^(|api|local|cli)$")      # blank = off; else every new campaign gets its images made in the background from this source
     styles: list[Style] = Field(default_factory=list, max_length=500)
     knowledge: list[Knowledge] = Field(default_factory=list, max_length=500)
     facebook: list[FB] = Field(default_factory=list, max_length=20)      # every linked Page; each post picks one

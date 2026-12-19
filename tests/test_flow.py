@@ -765,3 +765,55 @@ def test_cli_image_source_runs_the_command_and_takes_the_new_image(env, monkeypa
     a.put("/api/settings", json={"image_cli": {**ok, "command": "nosuchtool-xyz --go"}})
     r = a.post(base + "/generate-image?source=cli")
     assert r.status_code == 502 and "not found" in r.text, r.text
+
+
+def test_auto_images_run_after_a_campaign_stop_retry_and_not_ready(env, monkeypatch):
+    import threading, time
+    from app import imagegen, gemma
+    app, _ = env
+    a = client(app, "boss", "bosspassword1")
+    monkeypatch.setattr(gemma, "generate_posts", lambda t, o, au, n, tc, know, style, poster=False: [
+        dict(topic="t", image_prompt=f"IMG-{i}", caption="c", hashtags="#a") for i in range(n)])
+    monkeypatch.setattr(gemma, "suggest_title", lambda *x: "T")
+    def wait_done(cid):
+        for _ in range(200):
+            j = a.get(f"/api/campaigns/{cid}").json()
+            if j["auto_images"]["state"] != "running":
+                return j
+            time.sleep(0.05)
+        raise AssertionError("auto images never finished")
+    # off by default: nothing is queued
+    cid0 = a.post("/api/campaigns", json={"title": "x", "posts": 1}).json()["id"]
+    assert a.get(f"/api/campaigns/{cid0}").json()["auto_images"] is None
+    # on: every post gets an image, a failing one stays waiting and says why
+    def fake(c, prompt, size):
+        if "IMG-1" in prompt:
+            raise RuntimeError("boom")
+        return png()
+    monkeypatch.setattr(imagegen, "generate", fake)
+    a.put("/api/settings", json={"image": {"base_url": "http://ext/v1", "model": "m", "key": "K"}, "auto_image": "api"})
+    cid = a.post("/api/campaigns", json={"title": "x", "posts": 3}).json()["id"]
+    j = wait_done(cid)
+    assert j["auto_images"]["state"] == "done" and "boom" in j["auto_images"]["errors"][0]
+    assert [p["status"] for p in j["posts"]] == ["IMAGE_UPLOADED", "WAITING_FOR_IMAGE", "IMAGE_UPLOADED"]
+    # retry makes only the post that is still waiting
+    monkeypatch.setattr(imagegen, "generate", lambda c, prompt, size: png())
+    assert a.post(f"/api/campaigns/{cid}/auto-images").status_code == 200
+    j = wait_done(cid)
+    assert j["auto_images"]["total"] == 1 and all(p["status"] == "IMAGE_UPLOADED" for p in j["posts"])
+    # stop: the image being made finishes, the rest are skipped
+    started, gate = threading.Event(), threading.Event()
+    def slow(c, prompt, size):
+        started.set(); gate.wait(5)
+        return png()
+    monkeypatch.setattr(imagegen, "generate", slow)
+    cid2 = a.post("/api/campaigns", json={"title": "x", "posts": 3}).json()["id"]
+    assert started.wait(5)
+    assert a.post(f"/api/campaigns/{cid2}/auto-images/stop").status_code == 200
+    gate.set()
+    j = wait_done(cid2)
+    assert j["auto_images"]["state"] == "stopped" and [p["status"] for p in j["posts"]] == ["IMAGE_UPLOADED", "WAITING_FOR_IMAGE", "WAITING_FOR_IMAGE"]
+    # a source that is not set up is reported, never a silent nothing; the campaign itself is still made
+    a.put("/api/settings", json={"auto_image": "cli"})
+    cid3 = a.post("/api/campaigns", json={"title": "x", "posts": 1}).json()["id"]
+    assert a.get(f"/api/campaigns/{cid3}").json()["auto_images"]["state"] == "not_ready"
