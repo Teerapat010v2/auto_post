@@ -5,7 +5,8 @@ using System.IO;
 static class GuruAuto {
     static void Main() {
         string dir = AppDomain.CurrentDomain.BaseDirectory;
-        if (!File.Exists(Path.Combine(dir, "start.cmd"))) return;
-        Process.Start(new ProcessStartInfo("cmd.exe", "/c start.cmd") { WorkingDirectory = dir, WindowStyle = ProcessWindowStyle.Minimized, UseShellExecute = true });
+        string cmd = Path.Combine(dir, "start.cmd");
+        if (!File.Exists(cmd)) return;
+        Process.Start(new ProcessStartInfo("cmd.exe", "/c \"\"" + cmd + "\"\"") { WorkingDirectory = dir, WindowStyle = ProcessWindowStyle.Minimized, UseShellExecute = true });
     }
 }
