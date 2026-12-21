@@ -844,3 +844,38 @@ def test_web_image_picks_up_a_new_file_from_the_watched_folder(env, monkeypatch,
     assert a.get(base).json() == {"found": True}                   # the real image is used; the text file and the broken png are skipped
     assert a.get(f"/api/campaigns/{cid}/posts/1/image").status_code == 200
     assert a.get(base).json() == {"found": False}                  # one pick-up per start
+
+
+def test_cli_prompt_as_argument_cmd_refusal_and_late_image(tmp_path):
+    import os, sys, time
+    from app import imagegen
+    def cfg(command, wait=30, tool="custom"):
+        return {"tool": tool, "command": command, "out": str(tmp_path / "o"), "watch": "", "wait": wait}
+    # {prompt} mode: the text lands in the argument, with quotes, & and newlines intact, and nothing reads stdin
+    script = tmp_path / "arg.py"
+    script.write_text("import sys, pathlib\nfrom PIL import Image\npathlib.Path('arg.txt').write_text(sys.argv[1], encoding='utf-8')\nImage.new('RGB', (4, 4), 'blue').save('a.png')\n", encoding="utf-8")
+    cmd = f'"{sys.executable}" "{script}" "{{prompt}}"'
+    nasty = 'say "hi" & calc.exe | echo %PATH%\nnext line {out}'
+    assert imagegen.run_cli(cfg(cmd), nasty, tmp_path / "d")[:4] == b"\x89PNG"
+    got = (tmp_path / "o" / "arg.txt").read_text(encoding="utf-8")
+    assert nasty in got and "Description:" in got and not (tmp_path / "o" / "calc.exe").exists()
+    # a .cmd program is refused in {prompt} mode: cmd.exe would read the & and |
+    if os.name == "nt":
+        bat = tmp_path / "tool.cmd"; bat.write_text("@echo off\r\n")
+        try:
+            imagegen.run_cli(cfg(f'"{bat}" "{{prompt}}"'), "x", tmp_path / "d")
+            raise AssertionError("a .cmd with {prompt} must be refused")
+        except RuntimeError as e:
+            assert ".cmd" in str(e)
+    # the tool saves the image then hangs: the image is still used; with no image the timeout is reported
+    slow = tmp_path / "slow.py"
+    slow.write_text("import time\nfrom PIL import Image\nImage.new('RGB', (4, 4), 'green').save('late.png')\ntime.sleep(60)\n", encoding="utf-8")
+    t0 = time.time()
+    assert imagegen.run_cli(cfg(f'"{sys.executable}" "{slow}"', wait=3), "x", tmp_path / "d")[:4] == b"\x89PNG"
+    assert time.time() - t0 < 20
+    hang = tmp_path / "hang.py"; hang.write_text("import time\ntime.sleep(60)\n")
+    try:
+        imagegen.run_cli({**cfg(f'"{sys.executable}" "{hang}"', wait=2), "out": str(tmp_path / "o3")}, "x", tmp_path / "d")
+        raise AssertionError("expected a timeout error")
+    except RuntimeError as e:
+        assert "did not finish in 2 s" in str(e)

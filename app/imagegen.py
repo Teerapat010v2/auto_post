@@ -1,4 +1,4 @@
-import base64, math, os, shlex, shutil, subprocess, time
+import base64, math, os, shlex, shutil, subprocess, tempfile, time
 from pathlib import Path
 import httpx
 from . import relay
@@ -52,16 +52,26 @@ def _ideogram(cfg, prompt, size):
         raise RuntimeError("Ideogram returned no image (its safety check blocked it): change the prompt")
     return _download(url)
 
-CLI_PRESETS = {      # examples only: not run against the real tools yet. Codex needs --skip-git-repo-check outside a git folder; Gemini image tools come from the nanobanana extension
+CLI_PRESETS = {      # examples: Antigravity was confirmed by the user on their PC; Codex and Gemini were not. Codex needs --skip-git-repo-check outside a git folder
     "codex": "codex exec --skip-git-repo-check --sandbox workspace-write -",
     "gemini": 'gemini --approval-mode yolo -p "Do what the text above asks."',
+    "antigravity": 'agy -p "{prompt}" --print-timeout 10m',
     "custom": "",
 }
-CLI_LEAD = ("Create ONE image from the description below with your image generation tool (the $imagegen skill in Codex, the generate_image tool in Gemini). "
-            "Save it as a PNG or JPG file in the current folder. Do nothing else.\n\nDescription:\n")
+CLI_LEAD = "Create ONE image from the description below with your image generation tool. Save it as a PNG or JPG file in the current folder. Do nothing else.\n\nDescription:\n"
+CLI_LEADS = {      # Codex: the community codex-image skill names the built-in tool directly; naming the $imagegen skill sent Codex to its paid API fallback
+    "codex": "Use the built-in image_gen tool to generate ONE image from the description below. Copy the generated image into the current folder as image.png. Do nothing else.\n\nDescription:\n",
+}
+
+def _kill(p):
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True)      # the whole tree: the tool starts helpers of its own
+    else:
+        p.kill()
 
 def run_cli(cfg: dict, prompt: str, default_out) -> bytes:
-    """The prompt goes in on stdin, never into the command line: on Windows the tools are .cmd files and a quote or & in AI text could run something else."""
+    """The prompt reaches the tool on stdin, or in place of {prompt} in the command. {prompt} is only allowed for a real program (.exe): a .cmd file is run by cmd.exe,
+    where a quote or & in AI text could run something else."""
     cmd = cfg["command"].strip() or CLI_PRESETS.get(cfg["tool"], "")
     if not cmd:
         raise RuntimeError("no command set (Settings > Image > command line)")
@@ -69,19 +79,35 @@ def run_cli(cfg: dict, prompt: str, default_out) -> bytes:
     out.mkdir(parents=True, exist_ok=True)
     argv = [a[1:-1] if len(a) > 1 and a[0] == a[-1] and a[0] in "\"'" else a for a in shlex.split(cmd, posix=os.name != "nt")]
     argv = [a.replace("{out}", str(out)) for a in argv]
+    text = CLI_LEADS.get(cfg["tool"], CLI_LEAD) + prompt
+    arg_mode = any("{prompt}" in a for a in argv)
+    if arg_mode:
+        argv = [a.replace("{prompt}", text) for a in argv]
     exe = shutil.which(argv[0])
     if not exe:
         raise RuntimeError(f"'{argv[0]}' not found on this PC: install it and sign in, or fix the command")
+    if arg_mode and exe.lower().endswith((".cmd", ".bat")):
+        raise RuntimeError(f"'{argv[0]}' is a .cmd file: the prompt cannot be put in the command safely. Remove {{prompt}} from the command so it is sent on stdin")
+    if sum(len(a) + 1 for a in argv) > 30000:
+        raise RuntimeError("the prompt is too long for a command line: use a command without {prompt} so it is sent on stdin")
     start = time.time() - 1
-    try:
-        r = subprocess.run([exe, *argv[1:]], input=(CLI_LEAD + prompt).encode("utf-8"), cwd=out, capture_output=True, timeout=cfg["wait"])
-    except subprocess.TimeoutExpired:
-        raise RuntimeError(f"the command did not finish in {cfg['wait']} s")      # shortcut: on Windows only the .cmd shell is killed, upgrade to a process-tree kill if it lingers
+    with tempfile.TemporaryFile() as log:      # a file, not a pipe: a helper that outlives the tool cannot keep us waiting for the pipe to close
+        p = subprocess.Popen([exe, *argv[1:]], cwd=out, stdin=subprocess.DEVNULL if arg_mode else subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT)
+        if not arg_mode:
+            try:
+                p.stdin.write(text.encode("utf-8")); p.stdin.close()
+            except OSError:
+                pass      # the tool quit before reading it all: its output below says why
+        try:
+            code, late = p.wait(timeout=cfg["wait"]), False
+        except subprocess.TimeoutExpired:
+            _kill(p); code, late = None, True
+        log.seek(0)
+        tail = log.read()[-300:].decode("utf-8", "replace").strip()
     dirs = [out] + ([Path(os.path.expandvars(cfg["watch"].strip())).expanduser()] if cfg["watch"].strip() else [])
     new = [f for d in dirs if d.is_dir() for f in d.rglob("*") if f.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp") and f.is_file() and f.stat().st_mtime >= start]
-    if not new:
-        tail = ((r.stderr or b"") + (r.stdout or b""))[-300:].decode("utf-8", "replace").strip()
-        raise RuntimeError(f"no new image in {out} (exit code {r.returncode}): {tail}")
+    if not new:      # an image that arrived before a hang still counts: only an empty folder is a failure
+        raise RuntimeError(f"the command did not finish in {cfg['wait']} s and saved no image in {out}: {tail}" if late else f"no new image in {out} (exit code {code}): {tail}")
     return max(new, key=lambda f: f.stat().st_mtime).read_bytes()
 
 def models(cfg: dict) -> list:

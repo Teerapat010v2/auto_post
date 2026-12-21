@@ -56,7 +56,7 @@ def _wait(v):
 
 class ImageCLI(BaseModel):
     """Image source 3: run a command-line AI on this PC (Codex for GPT, Gemini CLI...) and pick up the image it saves."""
-    tool: str = Field("codex", pattern=r"^(codex|gemini|custom)$")
+    tool: str = Field("codex", pattern=r"^(codex|gemini|antigravity|custom)$")
     command: str = Field("", max_length=2000)        # blank = the tool's example command (imagegen.CLI_PRESETS)
     out: Folder = ""             # folder the command runs in; blank = <data>/cli-images
     watch: Folder = ""           # one more folder to look for the new image in (a tool that saves elsewhere)
