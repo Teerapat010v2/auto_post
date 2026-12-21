@@ -244,7 +244,7 @@ async function delCamp(){const pub=C.posts.filter(p=>p.status==='PUBLISHED').len
  if(!confirm(`ลบแคมเปญ "${C.title}" และโพสต์ ${C.posts.length} รายการ รวมถึงภาพ?\n${pub?`มี ${pub} โพสต์ที่โพสต์ขึ้น Facebook แล้ว (โพสต์บน Facebook จะไม่ถูกลบ)\n`:''}ลบแล้วกู้คืนไม่ได้`))return;
  await api('campaigns/'+C.id,{method:'DELETE'});toast('ลบแคมเปญแล้ว');list()}
 const STEPS4=[['1','สร้างคอนเทนต์'],['2','สร้างภาพ'],['3','ตรวจสอบ'],['4','โพสต์และตั้งเวลา']];
-let stepN=1,SRC=lsg('src',['api','local','cli','md'],'api');
+let stepN=1,SRC=lsg('src',['api','local','cli','web','md'],'api');
 const defStep=s=>({WAITING_FOR_IMAGE:2,IMAGE_UPLOADED:3,REJECTED:3,FAILED:3,PENDING_APPROVAL:3,APPROVED:4,PUBLISHING:4,PUBLISHED:4}[s]||1);
 const bkk=iso=>new Date(iso).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const curP=()=>C.posts.find(x=>x.n===openN);
@@ -264,8 +264,8 @@ function openPost(n,step){const sc=$('#pn .bd')?.scrollTop||0,same=lastN===n&&la
    <label>จุดขาย (บรรทัดละข้อ)</label><textarea id=fpt rows=4 ${lock?'disabled':''}>${esc(p.points)}</textarea><label>ข้อความแถบข้อเสนอ</label><input id=fof value="${esc(p.offer)}" ${lock?'disabled':''}></div>`:''}
   <label>ให้ AI เขียนข้อความใหม่ (สั่งเพิ่มเติมได้)</label><div class=row><input id=hint placeholder="เช่น สั้นลง โทนเป็นกันเอง ใส่โปรโมชัน" style="flex:1;margin:0" ${lock?'disabled':''}><button class="btn sec" ${lock?'disabled':''} onclick="rewrite(this)">เขียนใหม่ด้วย AI</button></div>
   ${['PENDING_APPROVAL','APPROVED'].includes(s)?'<p class=mut>ถ้าแก้ข้อความ การอนุมัติเดิมจะถูกยกเลิก และต้องส่งอนุมัติใหม่</p>':''}</div>`;
- if(stepN===2){const rd={...CF.image_ready,cli:CF.cli.local},src=[['api','API ภายนอก'],['local','AI ในเครื่อง'],['cli','สั่งผ่าน CLI'],['md','สร้างที่อื่นด้วยไฟล์ .md']];
-  const info=SRC==='md'?`<p class=mut>คัดลอก prompt ภาพ (หรือทั้งไฟล์ .md) ไปวางในโปรแกรมสร้างภาพอื่น แล้วอัปโหลดภาพที่ได้กลับมาที่นี่${CF.poster?' prompt นี้รวมข้อความไทยบนภาพ เลย์เอาต์ สี และข้อมูลติดต่อครบแล้ว แก้ข้อความได้ที่ขั้นตอน 1 แล้วกด อัปเดตจาก prompt':''}</p><textarea id=mdt rows=11 readonly></textarea>
+ if(stepN===2){const rd={...CF.image_ready,cli:CF.cli.local},src=[['api','API ภายนอก'],['local','AI ในเครื่อง'],['cli','สั่งผ่าน CLI'],['web','ช่วยสร้างที่เว็บ'],['md','สร้างที่อื่นด้วยไฟล์ .md']];
+  const info=SRC==='web'?webInfo():SRC==='md'?`<p class=mut>คัดลอก prompt ภาพ (หรือทั้งไฟล์ .md) ไปวางในโปรแกรมสร้างภาพอื่น แล้วอัปโหลดภาพที่ได้กลับมาที่นี่${CF.poster?' prompt นี้รวมข้อความไทยบนภาพ เลย์เอาต์ สี และข้อมูลติดต่อครบแล้ว แก้ข้อความได้ที่ขั้นตอน 1 แล้วกด อัปเดตจาก prompt':''}</p><textarea id=mdt rows=11 readonly></textarea>
    <div class=row style="margin-top:8px"><button class="btn sec" onclick="copyMd()">คัดลอกไฟล์ .md ทั้งหมด</button><button class="btn" onclick="copyPrompt(this)">คัดลอก prompt ภาพ</button><a class="btn sec" href="/api/${b}/md">ดาวน์โหลดไฟล์ .md</a><button class="btn sec" onclick="mdLoad(true)">อัปเดตจาก prompt</button></div>`
    :rd[SRC]?`<p class=mut>${SRC==='cli'?`สร้างภาพด้วยคำสั่ง <b>${CLIN[CF.cli.tool]}</b> ที่รันบนเครื่องนี้ รอได้หลายนาที`:`สร้างภาพด้วยโมเดล <b>${esc(CF.image_model[SRC])}</b> ${SRC==='api'?'ผ่าน API ภายนอก':'บนเซิร์ฟเวอร์ในเครือข่าย'}`}</p>
    <button class=btn ${lock?'disabled':''} onclick="gen(this)">สร้างภาพ</button>`
@@ -400,7 +400,16 @@ async function anaEx(id,b){b.disabled=true;b.textContent='กำลังอ่�
 async function delEx(id){if(confirm('ลบภาพตัวอย่างนี้?')){await api('examples/'+id,{method:'DELETE'});toast('ลบแล้ว');examples()}}
 /* ===== ตั้งค่า ===== */
 async function settings(){S=await api('settings');drawSet()}
-let AT;const CLIN={codex:'GPT (Codex)',gemini:'Gemini CLI',custom:'ที่กำหนดเอง'};
+let AT,WP=0;const WURL={chatgpt:'https://chatgpt.com/',gemini:'https://gemini.google.com/app'};
+const webInfo=()=>{if(!CF.cli.local)return '<div class=notice>แหล่งนี้ใช้ได้เฉพาะโปรแกรมที่ติดตั้งในเครื่อง ไม่ใช่เว็บบนคลาวด์</div>';const site=lsg('web',['chatgpt','gemini'],'chatgpt');
+ return `<p class=mut>สร้างภาพที่เว็บ ChatGPT หรือ Gemini ด้วยบัญชีของคุณเอง แล้วบันทึกภาพลงโฟลเดอร์ <b>${esc(CF.web_folder)}</b> แอปเฝ้าโฟลเดอร์นั้นและใส่ภาพที่ได้เข้าโพสต์นี้ให้เอง</p>
+ <label>เว็บที่จะเปิด</label><select onchange="lss('web',this.value)"><option value=chatgpt ${site==='chatgpt'?'selected':''}>ChatGPT</option><option value=gemini ${site==='gemini'?'selected':''}>Gemini</option></select>
+ <div class=row style="margin-top:10px"><button class=btn ${['PUBLISHING','PUBLISHED'].includes(curP().status)?'disabled':''} onclick="webGo(this)">คัดลอก prompt และเปิดเว็บ</button></div><div id=wst style="margin-top:10px"></div>`};
+async function webGo(b){const site=lsg('web',['chatgpt','gemini'],'chatgpt'),n=openN;window.open(WURL[site],'_blank','noopener');await copyPrompt(b);await api(pb()+'/web-image/start',{method:'POST'});webWait(n)}
+function webWait(n){clearTimeout(WP);const el=$('#wst');if(el)el.innerHTML='<span class=mut>กำลังรอภาพ… วาง prompt ที่เว็บ แล้วบันทึกภาพลงโฟลเดอร์ด้านบน แอปจะใส่ให้เอง</span> <button class="btn sec" onclick="webStop()">หยุดรอ</button>';
+ const tick=async()=>{if(openN!==n||SRC!=='web'||stepN!==2)return;const r=await api(pb()+'/web-image');if(r.found){toast('ได้ภาพแล้ว');return view(C.id,openN,2)}WP=setTimeout(tick,3000)};WP=setTimeout(tick,3000)}
+function webStop(){clearTimeout(WP);const el=$('#wst');if(el)el.textContent=''}
+const CLIN={codex:'GPT (Codex)',gemini:'Gemini CLI',custom:'ที่กำหนดเอง'};
 const KIND={logo:'โลโก้',person:'คน',outfit:'เสื้อผ้า/ชุด',other:'อื่น ๆ'};
 const SUBS=[['text','ข้อความ AI'],['image','สร้างภาพ'],['styles','สไตล์ภาพ'],['poster','โปสเตอร์'],['assets','องค์ประกอบ'],['know','Prompt'],['fb','Facebook'],['md','เทมเพลตไฟล์ .md'],['users','ผู้ใช้'],['data','ที่เก็บข้อมูล'],['update','อัปเดตโปรแกรม']];
 async function gemModels(){const r=await api('image/models',{busy:'กำลังถาม Google…'});$('#gm').innerHTML=r.models.map(m=>`<option value="${esc(m)}">`).join('');$('#gml').textContent=r.models.length?'key นี้เห็นโมเดลภาพ: '+r.models.join(', ')+' (เลือกในช่องโมเดล) ถ้าสร้างแล้วยังขึ้น limit: 0 แปลว่าโมเดลนั้นไม่มีโควตาฟรี ต้องเปิดบิลหรือลองตัวอื่น':'ไม่พบโมเดลภาพที่ key นี้เห็น'}
@@ -428,8 +437,9 @@ function drawSet(){const sv=`<div class=row style="margin-top:16px"><button clas
     <label>คำสั่ง (เว้นว่าง = ใช้ตัวอย่างที่แสดงอยู่)</label><input ${bind('image_cli.command',c.command)} placeholder="${esc(CF.cli.presets[c.tool]||'')}">
     <div class=g2><div><label>โฟลเดอร์ทำงาน (เว้นว่าง = cli-images ในที่เก็บข้อมูล)</label><input ${bind('image_cli.out',c.out)}></div><div><label>โฟลเดอร์อื่นที่โปรแกรมเก็บภาพ (ไม่บังคับ)</label><input ${bind('image_cli.watch',c.watch)}></div></div>
     <label>รอสูงสุด (วินาที)</label><input ${bind('image_cli.wait',c.wait)}></div>`};
+  const webBlk=()=>`<div class=panel><h3>โฟลเดอร์รับภาพจากเว็บ</h3><p class=mut>ใช้กับแท็บ "ช่วยสร้างที่เว็บ" ภาพที่บันทึกลงโฟลเดอร์นี้หลังกดปุ่มจะถูกใส่เข้าโพสต์ เว้นว่าง = โฟลเดอร์ Downloads ของเบราว์เซอร์ ตั้งให้เบราว์เซอร์บันทึกภาพลงโฟลเดอร์เดียวกัน หรือเลือกที่บันทึกตอนกด Save image as</p><label>โฟลเดอร์</label><input ${bind('web_folder',S.web_folder)} placeholder="C:\\Users\\...\\เก็บรูป"></div>`;
   const autoSel=()=>`<div class=panel><h3>สร้างภาพอัตโนมัติ</h3><p class=mut>พอสร้างแคมเปญเสร็จ (ทั้งที่กดสร้างเองและที่ตั้งเวลาไว้) แอปสร้างภาพให้ทุกโพสต์เบื้องหลังทีละภาพ ภาพขึ้นในแอปให้รีวิวเอง การอนุมัติและโพสต์ยังต้องกดเอง ถ้าปิดโปรแกรมกลางทางจะไม่ทำต่อเอง ให้กด "สร้างภาพที่เหลือ" ในหน้าแคมเปญ</p><label>สร้างจาก</label><select onchange="set('auto_image',this.value)">${[['','ปิด (สร้างเองทีละโพสต์)'],['api','API ภายนอก'],['local','AI ในเครื่อง'],['cli','สั่งผ่าน CLI (เฉพาะโปรแกรมที่ติดตั้งในเครื่อง)']].map(([v,l])=>`<option value="${v}" ${S.auto_image===v?'selected':''}>${l}</option>`).join('')}</select></div>`;
-  h=`<h2>สร้างภาพ</h2><p class=mut>ตั้งได้ 3 แหล่ง แล้วเลือกใช้ตอนสร้างภาพในขั้นตอนที่ 2 API ภายนอกเลือกผู้ให้บริการได้ ส่วน AI ในเครื่องใช้ API แบบ OpenAI (เรียก {Base URL}/images/generations)</p>`+autoSel()+blk('image','API ภายนอก','เลือกผู้ให้บริการ ใส่ API key และชื่อโมเดล ขนาดภาพเป็นแบบ 1024x1024','https://api.openai.com/v1',true)+blk('image_local','AI ในเครื่อง','เซิร์ฟเวอร์สร้างภาพในเครือข่ายของคุณ (เช่น ComfyUI หรือ Stable Diffusion ที่เปิด API แบบ OpenAI)','http://192.168.1.50:8080/v1')+cliBlk()+sv}
+  h=`<h2>สร้างภาพ</h2><p class=mut>ตั้งได้ 3 แหล่ง แล้วเลือกใช้ตอนสร้างภาพในขั้นตอนที่ 2 API ภายนอกเลือกผู้ให้บริการได้ ส่วน AI ในเครื่องใช้ API แบบ OpenAI (เรียก {Base URL}/images/generations)</p>`+autoSel()+blk('image','API ภายนอก','เลือกผู้ให้บริการ ใส่ API key และชื่อโมเดล ขนาดภาพเป็นแบบ 1024x1024','https://api.openai.com/v1',true)+blk('image_local','AI ในเครื่อง','เซิร์ฟเวอร์สร้างภาพในเครือข่ายของคุณ (เช่น ComfyUI หรือ Stable Diffusion ที่เปิด API แบบ OpenAI)','http://192.168.1.50:8080/v1')+cliBlk()+webBlk()+sv}
  if(sub==='assets')h=`<h2>องค์ประกอบ</h2><p class=mut>ภาพโลโก้ คน และชุดที่ใช้ซ้ำในหลายแคมเปญ ตอนสร้างแคมเปญเลือกได้ว่าจะใช้อันไหน คำอธิบายจะถูกใส่ใน prompt ภาพ ส่วนโลโก้เว็บจะวางลงบนภาพเอง (ภาพคนและชุดต้องแนบไปกับ prompt เองเมื่อสั่ง AI อื่น)</p>
   <div class=g2><div><label>ชื่อ</label><input id=asn placeholder="เช่น ช่างสมชาย / เสื้อโปโล GURUIT"></div><div><label>ประเภท</label><select id=ask>${Object.entries(KIND).map(([k,v])=>`<option value=${k}>${v}</option>`).join('')}</select></div></div>
   <label>คำอธิบายให้ AI ภาพ (ภาษาอังกฤษดีที่สุด)</label><input id=asd placeholder="เช่น Thai man in his 30s, short black hair, navy polo shirt with a logo on the chest">

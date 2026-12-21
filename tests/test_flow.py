@@ -817,3 +817,30 @@ def test_auto_images_run_after_a_campaign_stop_retry_and_not_ready(env, monkeypa
     a.put("/api/settings", json={"auto_image": "cli"})
     cid3 = a.post("/api/campaigns", json={"title": "x", "posts": 1}).json()["id"]
     assert a.get(f"/api/campaigns/{cid3}").json()["auto_images"]["state"] == "not_ready"
+
+
+def test_web_image_picks_up_a_new_file_from_the_watched_folder(env, monkeypatch, tmp_path):
+    import os, time
+    app, _ = env
+    a = client(app, "boss", "bosspassword1")
+    cid = a.post("/api/campaigns", json={"title": "T", "posts": 1}).json()["id"]
+    base = f"/api/campaigns/{cid}/posts/1/web-image"
+    assert a.post(base + "/start").status_code == 403 and a.get(base).status_code == 403      # a hosted copy has no user folder
+    monkeypatch.setenv("LOCAL_AUTOLOGIN", "1")
+    folder = tmp_path / "pics"; folder.mkdir()
+    old = folder / "old.png"; old.write_bytes(png())
+    os.utime(old, (time.time() - 3600,) * 2)
+    os.utime(folder, None)
+    assert a.put("/api/settings", json={"web_folder": str(folder)}).status_code == 200
+    assert a.get("/api/config").json()["web_folder"] == str(folder)
+    assert a.get(base).json() == {"found": False}                  # nothing is watched until the button starts it
+    assert a.post(base + "/start").status_code == 200
+    assert a.get(base).json() == {"found": False}                  # the old picture is ignored
+    (folder / "notes.txt").write_text("x")
+    (folder / "fake.png").write_bytes(b"not an image")
+    new = folder / "apple.png"; new.write_bytes(png())
+    assert a.get(base).json() == {"found": False}                  # written less than 1.5 s ago: maybe still being saved
+    time.sleep(1.7)
+    assert a.get(base).json() == {"found": True}                   # the real image is used; the text file and the broken png are skipped
+    assert a.get(f"/api/campaigns/{cid}/posts/1/image").status_code == 200
+    assert a.get(base).json() == {"found": False}                  # one pick-up per start

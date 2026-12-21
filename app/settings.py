@@ -75,6 +75,7 @@ class Settings(BaseModel):
     image: ImageAI = ImageAI()            # external API
     image_local: ImageAI = ImageAI()      # image server on this network (same wire format)
     image_cli: ImageCLI = ImageCLI()      # command-line AI on this PC; only runs in the installed app
+    web_folder: str = Field("", max_length=500)      # where images saved from the ChatGPT/Gemini web pages are picked up; blank = the browser's Downloads folder
     auto_image: str = Field("", pattern=r"^(|api|local|cli)$")      # blank = off; else every new campaign gets its images made in the background from this source
     styles: list[Style] = Field(default_factory=list, max_length=500)
     knowledge: list[Knowledge] = Field(default_factory=list, max_length=500)

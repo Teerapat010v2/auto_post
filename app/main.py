@@ -447,6 +447,44 @@ def stop_images(cid: str, u=Depends(me)):
         IMG_JOBS[cid]["stop"] = True          # the image being made now finishes, the rest are skipped
     return {}
 
+# ---- image made by hand on a web page (ChatGPT / Gemini), picked up from a folder ----
+WEB_WATCH = {}      # (campaign id, post n) -> when the waiting began; memory only
+
+def web_dir(conf) -> Path:
+    f = conf["web_folder"].strip()
+    return Path(os.path.expandvars(f)).expanduser() if f else Path.home() / "Downloads"
+
+@app.post("/api/campaigns/{cid}/posts/{n}/web-image/start")
+def web_start(cid: str, n: int, u=Depends(me)):
+    if not local_mode():
+        raise HTTPException(403, "this runs only in the app installed on this PC")
+    get_post(db.conn(), cid, n, u)
+    WEB_WATCH[(cid, n)] = time.time() - 1
+    return {}
+
+@app.get("/api/campaigns/{cid}/posts/{n}/web-image")
+def web_check(cid: str, n: int, u=Depends(me)):
+    if not local_mode():
+        raise HTTPException(403, "this runs only in the app installed on this PC")
+    c = db.conn()
+    camp, p = get_post(c, cid, n, u)
+    start = WEB_WATCH.get((cid, n))
+    d = web_dir(cfg.load(c))
+    if start is None or not d.is_dir():
+        return {"found": False}
+    def born(f):      # a downloaded file is created when the download ends; its modified time can be the web server's older date
+        s = f.stat()
+        return max(s.st_mtime, s.st_ctime)
+    new = [f for f in d.glob("*") if f.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp") and f.is_file() and start <= born(f) < time.time() - 1.5]      # not newer than 1.5 s: still being written
+    for f in sorted(new, key=born, reverse=True):
+        try:
+            store_image(c, cid, n, p, f.read_bytes(), u)
+        except HTTPException:
+            continue      # not a real image, or too large
+        WEB_WATCH.pop((cid, n), None)
+        return {"found": True}
+    return {"found": False}
+
 def store_image(c, cid, n, p, data, u):
     if len(data) > MAX_IMG:
         raise HTTPException(413, "image too large")
@@ -843,7 +881,7 @@ def config(request: Request, u=Depends(me)):
     conf = cfg.load(db.conn())
     return {"auto": getattr(request.state, "auto", False), "role": u["role"], "username": u["username"], "styles": [{"id": x["id"], "name": x["name"]} for x in conf["styles"]],
             "image_ready": {k: imagegen.ready(conf[n]) for k, n in (("api", "image"), ("local", "image_local"))},
-            "image_model": {"api": conf["image"]["model"], "local": conf["image_local"]["model"]}, "auto_image": conf["auto_image"],
+            "image_model": {"api": conf["image"]["model"], "local": conf["image_local"]["model"]}, "auto_image": conf["auto_image"], "web_folder": str(web_dir(conf)),
             "cli": {"local": local_mode(), "presets": imagegen.CLI_PRESETS, "tool": conf["image_cli"]["tool"]},
             "assets": asset_list(db.conn()), "backup": {"on": backup.enabled(), "last": backup.state["last"], "error": backup.state["error"]}, "poster": conf["poster"]["on"], "poster_cfg": {k: conf["poster"][k] for k in ("brand", "colors", "footer")}, "relay": relay.connected(), "pages": [{"id": x["page_id"], "name": x["name"] or x["page_id"]} for x in conf["facebook"] if x["page_id"] and x["key_set"]] or ([{"id": os.environ["FB_PAGE_ID"], "name": os.environ["FB_PAGE_ID"]}] if os.environ.get("FB_PAGE_ID") and os.environ.get("FB_PAGE_TOKEN") else [])}
 
