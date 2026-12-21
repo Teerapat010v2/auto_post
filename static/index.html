@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AI Content</title>
+<title>GuruAuto AI Automation</title>
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png"><link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#1558e6">
 <link rel="preconnect" href="https://api.fontshare.com"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500&family=IBM+Plex+Sans+Thai:wght@400;500;700&family=JetBrains+Mono&display=swap" rel="stylesheet"><link href="https://api.fontshare.com/v2/css?f[]=general-sans@700&display=swap" rel="stylesheet">
 <style>
@@ -21,7 +22,9 @@ h1{font:700 32px/1.25 var(--disp);letter-spacing:-.03em;margin:0 0 4px}h2{font:7
 .mut{color:var(--mut);font-size:13px}
 /* top bar */
 #bar{position:sticky;top:0;z-index:20;background:var(--bar);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:28px;padding:0 24px;height:56px}
-#bar .brand{font:700 18px var(--disp);letter-spacing:-.03em}
+#bar .brand{font:700 18px var(--disp);letter-spacing:-.03em;display:flex;align-items:center;gap:10px;white-space:nowrap}
+#bar .brand img{width:32px;height:32px}#bar .brand small{font:500 13px var(--sans);color:var(--mut);letter-spacing:0}
+@media(max-width:700px){#bar .brand small{display:none}}
 #bar nav{display:flex;gap:4px;height:100%}
 #bar nav button{border:0;background:none;font:500 14px var(--sans);color:var(--mut);padding:0 14px;cursor:pointer;border-bottom:3px solid transparent;margin-top:3px;border-radius:6px 6px 0 0}
 #bar nav button:hover{background:var(--hov);color:var(--ink)}
@@ -188,14 +191,14 @@ const J=(m,p,b,busy,cancel)=>api(p,{method:m,headers:{'Content-Type':'applicatio
 const post=(p,b,busy,cancel)=>J('POST',p,b,busy,cancel);
 const pipe=c=>`<div class=pipe>${ORDER.filter(k=>c[k]).map(k=>`<i class="d-${k}" style="flex:${c[k]}" title="${ST[k]} ${c[k]}"></i>`).join('')}</div>`;
 const legend=c=>`<div class=legend>${ORDER.filter(k=>c[k]).map(k=>`<span class="st d-${k}">${ST[k]} ${c[k]}</span>`).join('')}</div>`;
-function loginView(){CF=null;bar.innerHTML='<span class=brand>AI Content</span><div class=me>'+themeBtn()+'</div>';
- app.innerHTML=`<div class=login><h1 style="font-size:24px;margin-bottom:14px">เข้าสู่ระบบ</h1><label>ชื่อผู้ใช้</label><input id=u autocomplete=username>
+function loginView(){CF=null;bar.innerHTML='<span class=brand><img src=/icon-192.png alt=""><span>GuruAuto <small>AI Automation</small></span></span><div class=me>'+themeBtn()+'</div>';
+ app.innerHTML=`<div class=login><img src=/icon-192.png alt="GuruAuto AI Automation" style="display:block;width:96px;height:96px;margin:0 auto 12px"><h1 style="font-size:24px;margin-bottom:14px">เข้าสู่ระบบ</h1><label>ชื่อผู้ใช้</label><input id=u autocomplete=username>
  <label>รหัสผ่าน</label><input id=p type=password autocomplete=current-password onkeydown="if(event.key==='Enter')doLogin()"><div style="margin-top:18px"><button class=btn onclick="doLogin()">เข้าสู่ระบบ</button></div></div>`}
 async function doLogin(){await post('login',{username:$('#u').value,password:$('#p').value});start()}
 async function logout(){await post('logout');closeSheet();loginView()}
 async function start(){CF=await api('config');const adm=CF.role==='admin';
  const nv=(k,l)=>`<button class="${tab===k?'on':''}" onclick="go('${k}')">${l}</button>`;
- bar.innerHTML=`<span class=brand>AI Content</span><nav>${nv('camp','แคมเปญ')}${adm?nv('ex','ตัวอย่างภาพ')+nv('set','ตั้งค่า'):''}</nav>
+ bar.innerHTML=`<span class=brand><img src=/icon-192.png alt=""><span>GuruAuto <small>AI Automation</small></span></span><nav>${nv('camp','แคมเปญ')}${adm?nv('ex','ตัวอย่างภาพ')+nv('set','ตั้งค่า'):''}</nav>
  <div class=me>${themeBtn()}<span>${esc(CF.username)} (${adm?'แอดมิน':'ผู้ใช้'})</span>${CF.auto?'':'<button class="btn sec sm" onclick="logout()">ออกจากระบบ</button>'}</div>`;
  ({camp:list,ex:examples,set:settings}[adm?tab:'camp'])();bridge()}
 function go(t){if(ST0)autoSave();app.classList.add('loading');tab=t;lss('tab',t);C=null;closeSheet();start()}

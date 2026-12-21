@@ -23,7 +23,7 @@ def info() -> dict:
 def move(raw: str) -> str:
     """Copy the data folder to raw and point the next start at it. Returns the new path; raises ValueError (Thai text) when it is not safe."""
     if not info()["can_move"]:
-        raise ValueError("ย้ายได้เฉพาะตอนเปิดด้วย start.cmd หรือไอคอน AI Content")
+        raise ValueError("ย้ายได้เฉพาะตอนเปิดด้วย start.cmd หรือไอคอน GuruAuto AI Automation")
     new = Path(raw.strip().strip('"')).expanduser()
     if not new.is_absolute():
         raise ValueError("ใส่ตำแหน่งแบบเต็ม เช่น D:\\AIContentData")
