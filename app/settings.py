@@ -43,6 +43,11 @@ class ImageAI(BaseModel):
     key: str | None = None      # None/"" on save = keep the stored key
     size: Size = "1024x1024"
 
+def _folder(v):
+    return v.strip().strip("\"'").strip() if isinstance(v, str) else v      # Windows "Copy as path" puts quotes around it
+
+Folder = Annotated[str, BeforeValidator(_folder), Field(max_length=500)]
+
 def _wait(v):
     try:
         return min(7200, max(30, int(float(str(v).strip()))))
@@ -53,8 +58,8 @@ class ImageCLI(BaseModel):
     """Image source 3: run a command-line AI on this PC (Codex for GPT, Gemini CLI...) and pick up the image it saves."""
     tool: str = Field("codex", pattern=r"^(codex|gemini|custom)$")
     command: str = Field("", max_length=2000)        # blank = the tool's example command (imagegen.CLI_PRESETS)
-    out: str = Field("", max_length=500)             # folder the command runs in; blank = <data>/cli-images
-    watch: str = Field("", max_length=500)           # one more folder to look for the new image in (a tool that saves elsewhere)
+    out: Folder = ""             # folder the command runs in; blank = <data>/cli-images
+    watch: Folder = ""           # one more folder to look for the new image in (a tool that saves elsewhere)
     wait: Annotated[int, BeforeValidator(_wait)] = 600
 
 class FB(BaseModel):
@@ -75,7 +80,7 @@ class Settings(BaseModel):
     image: ImageAI = ImageAI()            # external API
     image_local: ImageAI = ImageAI()      # image server on this network (same wire format)
     image_cli: ImageCLI = ImageCLI()      # command-line AI on this PC; only runs in the installed app
-    web_folder: str = Field("", max_length=500)      # where images saved from the ChatGPT/Gemini web pages are picked up; blank = the browser's Downloads folder
+    web_folder: Folder = ""      # where images saved from the ChatGPT/Gemini web pages are picked up; blank = the browser's Downloads folder
     auto_image: str = Field("", pattern=r"^(|api|local|cli)$")      # blank = off; else every new campaign gets its images made in the background from this source
     styles: list[Style] = Field(default_factory=list, max_length=500)
     knowledge: list[Knowledge] = Field(default_factory=list, max_length=500)

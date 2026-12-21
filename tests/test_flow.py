@@ -831,7 +831,7 @@ def test_web_image_picks_up_a_new_file_from_the_watched_folder(env, monkeypatch,
     old = folder / "old.png"; old.write_bytes(png())
     os.utime(old, (time.time() - 3600,) * 2)
     os.utime(folder, None)
-    assert a.put("/api/settings", json={"web_folder": str(folder)}).status_code == 200
+    assert a.put("/api/settings", json={"web_folder": f'  "{folder}"  '}).status_code == 200      # pasted with quotes from Copy as path
     assert a.get("/api/config").json()["web_folder"] == str(folder)
     assert a.get(base).json() == {"found": False}                  # nothing is watched until the button starts it
     assert a.post(base + "/start").status_code == 200
